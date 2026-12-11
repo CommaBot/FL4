@@ -54,12 +54,12 @@ theorem S1aPre.extract {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib : U64} (R 
   rw [rc_updTs_id R1.placed hn rfl, WP.spec_ok] at h2
   exact h2.2
 
-/-- **A2a: the entry facts at `rcPre s c`** (module docstring). -/
-theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K : capability.Cap → Prop} {g : S1aG BS}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : BS} {a : WA} {c sc cn ib UT nfi hi amt : U64} {cf : Tcb3Cfg}
+/-- **The entry facts at `rcPre s c`, for any type** (`tcb_pre` is its TCB instance). -/
+theorem rt_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K : capability.Cap → Prop} {g : S1aG BS}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : BS} {a : WA} {c sc cn ib UT nfi nt us hi amt : U64} {cf : Tcb3Cfg}
     (E : S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
     (R : RunCtx bst g.H.tcbs c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
-    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (clk : ClockStill (st := bst) AR1 a (rcPre s c))
+    (M : RtMsg (rcPre s c) c cn ib UT nfi nt us cf) (clk : ClockStill (st := bst) AR1 a (rcPre s c))
     (hhd : bL.rhead (rcPre s c) sc = hi) (ha : bL.mem (rcPre s c) (raA sc hi) = amt)
     (hbud : BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val)) :
@@ -109,12 +109,33 @@ theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
     rw [R.cur, R.run]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
   have full := SnDecMinX.toFull D2 Pz2 hU2 (SnDecMinX'.toMinX D2 Pz2 (SnDecMinX'.ofL (G := fun _ _ => True)
     (X := fun _ _ _ => True) (cptr := cf.k) C2 (keep.ni ni) (keep.nvm nvm) rv2 (fun _ _ _ _ _ _ _ _ _ _ => ⟨trivial, trivial⟩)))
-  obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := tcb_lookups R1 M hcn
+  obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := rt_lookups R1 M hcn
   obtain ⟨-, Dp, -, -⟩ := full { slot := tcbSrc cn cf, bits_left := 0#u64 }
     (.Untyped UT cf.sb nfi false) ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 }
     (rcExtra (tcbExt cn cf))
     (by rw [R1.cur]; exact e_slot) e_cap (by rw [R1.cur]; exact e_info) (by rw [R1.cur]; exact e_buf) (by rw [R1.cur]; exact e_ex)
   exact ⟨a1, Ac, Ub1, hb, arm, D2, fun b h => (hsub h).2, Pz2, Dp, rfl, poolNamed_ofCaps D2.ch.r2.poolCaps, hU2, C2, rv2⟩
+
+/-- **A2a: the entry facts at `rcPre s c`** (module docstring). -/
+theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K : capability.Cap → Prop} {g : S1aG BS}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : BS} {a : WA} {c sc cn ib UT nfi hi amt : U64} {cf : Tcb3Cfg}
+    (E : S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
+    (R : RunCtx bst g.H.tcbs c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
+    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (clk : ClockStill (st := bst) AR1 a (rcPre s c))
+    (hhd : bL.rhead (rcPre s c) sc = hi) (ha : bL.mem (rcPre s c) (raA sc hi) = amt)
+    (hbud : BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val)) :
+    ∃ (a1 : WA) (Ac1 Ub1 : Set U64),
+      syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+      S1aPre bst AR1 s a (fun s2 a2 => S1aCapArm bst (fun s' cptr => s' = rcPre s c ∧ cptr = cf.k) s2 a2 ∧ a2 = a1) ∧
+      S1aChainD bst AR1 g.H g.Cs g.OS g.Vc g.Uq Ub1 g.Pt g.Pp g.Tb g.Hr g.Te Kt g.Lv Re g.bits KLv n ia ie Ac1 K g.Ty (rcPre s c) ∧
+      (∀ b ∈ Ub1, Aligned b) ∧
+      SysPlace bst g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS (rcPre s c) extra slot ∧
+      DecPre bst g.H.tcbs g.Cs g.H.omega g.H g.H.frame g.H.replies g.H.scs g.H.ntfns g.H.scBits g.U Ac1 (rcPre s c)
+        (.Untyped UT cf.sb nfi false) (rcExtra (tcbExt cn cf)) ∧
+      A64FrameMasks bst (rcPre s c) ∧ PoolNamed bst g.OS (rcPre s c) ∧ UserOK bst g.H.tcbs g.Cs g.H.omega g.H g.U (rcPre s c) ∧
+      CurRun bst (rcPre s c) ∧ RunVcpuInv bst g.H.tcbs (rcPre s c) :=
+  rt_pre E R hcn M clk hhd ha hbud
 
 end
 

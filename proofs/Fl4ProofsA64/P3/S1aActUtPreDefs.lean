@@ -36,13 +36,12 @@ abbrev tcbSrc (cn : U64) (cf : Tcb3Cfg) : U64 := wa cn (core.num.U64.wrapping_mu
 abbrev tcbDst (cn : U64) (cf : Tcb3Cfg) : U64 := wa cn (core.num.U64.wrapping_mul cf.d 32#u64)
 abbrev tcbExt (cn : U64) (cf : Tcb3Cfg) : U64 := wa cn (core.num.U64.wrapping_mul cf.x 32#u64)
 
-/-- **The Retype-of-a-Thread message and its two capabilities at `s`**: the invoked cptr `cf.k` names the source Untyped slot; the extra cap's cptr (buffer word `122`) is `cf.x`, naming the root CNode cap;
-`MSG_INFO = 4230` (label `UntypedRetype = 1`, one extra cap, length `6`); the arguments `X2 = 1` (the TCB type), `X3 = X4 = X5 = 0` (size bits, node index, node depth), buffer words `5 = cf.d` (destination offset) and `6 = 1` (window). -/
-structure TcbMsg (s : BS) (c cn ib UT nfi : U64) (cf : Tcb3Cfg) : Prop where
+/-- **The Retype message and its two capabilities at `s`**, for type `nt` with size argument `us` (`X2 = nt`, `X3 = us`). -/
+structure RtMsg (s : BS) (c cn ib UT nfi nt us : U64) (cf : Tcb3Cfg) : Prop where
   cptr : bL.mem s (regWA c layout.reg.CAP) = cf.k
   info : bL.mem s (regWA c layout.reg.MSG_INFO) = 4230#u64
-  x2 : bL.mem s (regWA c layout.reg.X2) = 1#u64
-  x3 : bL.mem s (regWA c layout.reg.X3) = 0#u64
+  x2 : bL.mem s (regWA c layout.reg.X2) = nt
+  x3 : bL.mem s (regWA c layout.reg.X3) = us
   x4 : bL.mem s (regWA c layout.reg.X4) = 0#u64
   x5 : bL.mem s (regWA c layout.reg.X5) = 0#u64
   ibne : ib ≠ 0#u64
@@ -52,14 +51,21 @@ structure TcbMsg (s : BS) (c cn ib UT nfi : U64) (cf : Tcb3Cfg) : Prop where
   capUT : capA bst s (tcbSrc cn cf) = .Untyped UT cf.sb nfi false
   capCN : capA bst s (tcbExt cn cf) = .CNode cn 13#u64 51#u64 0#u64
 
-/-- **The target of the Retype of a Thread**: the source slot has a CDT child (so the decode does not reset), the object is the aligned window `[t, t + 2^12)` inside the free part of the source (`lo`: `t` is not below the free index, i.e. the alignment did not wrap), the destination slot is empty, and the source Untyped lies in the kernel window (`win`). -/
-structure TcbTgt (s : BS) (cn UT nfi t : U64) (cf : Tcb3Cfg) : Prop where
+
+/-- **The target of the Retype** of an object of `2^sz` bytes (`TcbTgt` is the `sz = 12` instance). -/
+structure RtTgt (s : BS) (cn UT nfi t sz : U64) (cf : Tcb3Cfg) : Prop where
   child : ∀ v, cdt.ensure_no_children bst s (tcbSrc cn cf) ≠ ok (core.result.Result.Ok v)
-  align : untyped.align_up (wa UT nfi) 12#u64 = ok t
+  align : untyped.align_up (wa UT nfi) sz = ok t
   lo : UT.val + nfi.val ≤ t.val
-  fits : t.val + 2 ^ 12 ≤ UT.val + 2 ^ cf.sb.val
+  fits : t.val + 2 ^ sz.val ≤ UT.val + 2 ^ cf.sb.val
   dest : capA bst s (tcbDst cn cf) = .Null
   win : RtWin UT cf.sb
+
+/-- **The Retype-of-a-Thread message and its two capabilities at `s`**: `RtMsg` with `X2 = 1` (the TCB type) and `X3 = 0` (size argument); `MSG_INFO = 4230` (label `UntypedRetype = 1`, one extra cap, length `6`), `X4 = X5 = 0`, buffer words `5 = cf.d` (destination offset) and `6 = 1` (window), the invoked cptr `cf.k` names the source Untyped slot, the extra cap's cptr (buffer word `122`) is `cf.x`, naming the root CNode cap. -/
+abbrev TcbMsg (s : BS) (c cn ib UT nfi : U64) (cf : Tcb3Cfg) : Prop := RtMsg s c cn ib UT nfi 1#u64 0#u64 cf
+
+/-- **The target of the Retype of a Thread**: `RtTgt` of an object of `2^12` bytes (source slot with a CDT child, the aligned window `[t, t + 2^12)` in the free part of the source, empty destination slot, source Untyped in the kernel window). -/
+abbrev TcbTgt (s : BS) (cn UT nfi t : U64) (cf : Tcb3Cfg) : Prop := RtTgt s cn UT nfi t 12#u64 cf
 
 end
 

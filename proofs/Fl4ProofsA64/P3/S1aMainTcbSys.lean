@@ -3,7 +3,7 @@ import Fl4ProofsA64.P3.S1aActUtPreLk
 import Fl4ProofsA64.P3.S1aCfgSts
 
 /-!
-P3 (aarch64, Wave 36 slot 3, block B of slot 1's main-line step 3): **the whole `syscall` of the Retype of a Thread** (`rc_syscall_tcb`).
+P3 (aarch64, Wave 36 slot 3, block B of slot 1's main-line step 3): **the whole `syscall` of the Retype of one fixed-size object** (`rc_syscall_rt`, any object type; the Thread instance `rc_syscall_tcb`; `rt_post_keep`: the tail `q → y` keeps every aligned word that is neither `c`'s `STATE` word nor a node word).
 
 At a `RunCtx` state `s` with the message and target facts (`TcbMsg`, `TcbTgt` at `rcPre s c`), the arch clock and the budget words: the entry prefix, `budget_ok` (true), the lookups (invoked cptr `cf.k`, one extra cap), the decode,
 `handle_invocation`'s `Restart → Running` write and `finish` (the current thread resumes) return `(false, y, a')`. It is generic in the Retype's word-level write set `Wq`:
@@ -25,10 +25,10 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **B: the whole `syscall` of main-line step 3** (module docstring). -/
-theorem rc_syscall_tcb {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi t hi amt : U64} {cf : Tcb3Cfg}
+/-- **The whole `syscall` of a Retype, for any type** (module docstring; `rc_syscall_tcb` is its TCB instance). -/
+theorem rc_syscall_rt {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi nt us hi amt : U64} {cf : Tcb3Cfg}
     (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
-    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (_G : TcbTgt (rcPre s c) cn UT nfi t cf) (K : CurScRun (rcPre s c) c sc)
+    (M : RtMsg (rcPre s c) c cn ib UT nfi nt us cf) (K : CurScRun (rcPre s c) c sc)
     (clk : ClockStill (st := bst) AR1 a (rcPre s c)) (hhd : bL.rhead (rcPre s c) sc = hi)
     (ha : bL.mem (rcPre s c) (raA sc hi) = amt)
     (hbud : BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
@@ -109,7 +109,7 @@ theorem rc_syscall_tcb {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi t hi a
     rw [ev, hv, hst]
   -- the lookups
   have curt : sched.cur_thread bst (rcPre s c) = ok c := (cur_thread_ok _).trans (by rw [R1.cur])
-  obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := tcb_lookups R1 M hcn
+  obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := rt_lookups R1 M hcn
   have l1 : (6#u64 : U64) > msg.N_MSG_REGISTERS := by
     rw [gt_iff_lt, UScalar.lt_equiv]; simp [msg.N_MSG_REGISTERS]
   have hlbl : fl4_abi.label.UntypedRetype = 1#u64 := by simp [fl4_abi.label.UntypedRetype]
@@ -220,6 +220,46 @@ theorem rc_syscall_tcb {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi t hi a
       refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING]
     · rw [e]
       refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING_HI]
+
+/-- **B: the whole `syscall` of main-line step 3** (module docstring). -/
+theorem rc_syscall_tcb {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi t hi amt : U64} {cf : Tcb3Cfg}
+    (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
+    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (_G : TcbTgt (rcPre s c) cn UT nfi t cf) (K : CurScRun (rcPre s c) c sc)
+    (clk : ClockStill (st := bst) AR1 a (rcPre s c)) (hhd : bL.rhead (rcPre s c) sc = hi)
+    (ha : bL.mem (rcPre s c) (raA sc hi) = amt)
+    (hbud : BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val))
+    {Wq : U64 → Prop}
+    (hRet : ∀ a1 : WA, syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) →
+      ∃ (q : BS) (ad : WA),
+        untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+          (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
+        WritesIn bst (rcPre s c) q (fun b => b = stA c ∨ Wq b) ∧ bL.mem q (stA c) = sched.TS_RESTART)
+    (hOut : ∀ b, Wq b → ¬ RcFoot bst c (rcPre s c) b ∧ b ≠ maxA sc ∧ b ≠ bL.nodeA (rcPre s c) layout.node.CONSUMED) :
+    ∃ (a1 : WA) (q : BS) (ad : WA) (y : BS) (a' : WA),
+      syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+      untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+        (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
+      syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
+      WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b) ∧
+      bL.mem y (stA c) = sched.TS_RUNNING ∧ RunCtx bst T c sc cn ib y ∧
+      -- the two halves of the syscall: the dispatch ends at `X` (the decode's end with the caller running), `finish` goes from `X` to `y`
+      ∃ (X : BS) (a2 : WA), syscall.dispatch_syscall bst AR1 (rcPre s c) a1 fl4_abi.syscall.SysSend = ok (X, a2) ∧
+        syscall.finish bst AR1 X a2 = ok (y, a') ∧ X = bL.wr q (stA c) sched.TS_RUNNING :=
+  rc_syscall_rt R hcn M K clk hhd ha hbud hRet hOut
+
+/-- **The tail `q → y` keeps every aligned word that is neither `c`'s `STATE` word nor a node word** (the type-agnostic part of `tcb_post_y`). -/
+theorem rt_post_keep {s q y : BS} {c : U64}
+    (tail : WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b)) {b : U64} (ab : Aligned b)
+    (hs : b ≠ stA c) (hn : ∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) o) :
+    bL.mem y b = bL.mem q b := by
+  refine tail.2.2 b ab ?_
+  rintro (e | e)
+  · exact hs e
+  · unfold SchedResW at e
+    rcases e with e | e | e | e | e <;>
+      exact hn _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
+        layout.node.IPI_PENDING_HI]) e
 
 end
 

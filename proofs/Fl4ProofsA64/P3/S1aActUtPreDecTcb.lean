@@ -82,18 +82,20 @@ theorem untyped.ensure_empty_slots.ok_one (s : S) (cnode off : U64) (hoff : off.
 
 end
 
-/-- **The decode of the Retype of a Thread succeeds** (module docstring; the slot indices and the source's size bits are the step's parameters `cf`;
-`hcn0`: the root CNode is not at address `0`, so a first extra slot is nonzero). -/
-theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {T : Set U64} {s : BS} (a : A)
-    {c sc cn ib UT nfi t : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
+set_option maxHeartbeats 1000000 in
+/-- **The decode of the Retype succeeds**, for any type. -/
+theorem untyped.decode.rtOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {T : Set U64} {s : BS} (a : A)
+    {c sc cn ib UT nfi t nt us sz : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
     (hcn0 : 0 < cn.val)
-    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (G : TcbTgt (rcPre s c) cn UT nfi t cf) :
+    (M : RtMsg (rcPre s c) c cn ib UT nfi nt us cf) (G : RtTgt (rcPre s c) cn UT nfi t sz cf)
+    (hnv : nt ≠ fl4_abi.consts.object.ArmVcpu) (hns : nt ≠ fl4_abi.consts.object.ArmStage2VSpace)
+    (ers : untyped.retype_size nt us = ok (core.result.Result.Ok sz)) (hsz : sz.val < 64) :
     ∃ (s2 q : BS) (a' : A), sched.set_thread_state bst (rcPre s c) c sched.TS_RESTART = ok s2 ∧
-      untyped.retype bst ar s2 a (tcbSrc cn cf) false t 1#u64 0#u64 cn cf.d 1#u64 false = ok (core.result.Result.Ok (), q, a') ∧
+      untyped.retype bst ar s2 a (tcbSrc cn cf) false t nt us cn cf.d 1#u64 false = ok (core.result.Result.Ok (), q, a') ∧
       untyped.decode bst ar (rcPre s c) a fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
         (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, a') ∧
       UtArgs bst (rcPre s c) (rcExtra (tcbExt cn cf)) (tcbSrc cn cf) UT cf.sb nfi false false t
-        1#u64 0#u64 cn cf.d 1#u64 := by
+        nt us cn cf.d 1#u64 := by
   have R1 : RunCtx bst T c sc cn ib (rcPre s c) := R.wrFip _
   have mx : (core.num.U64.wrapping_mul cf.x 32#u64).val = 32 * cf.x.val := by
     have := cf.xlt
@@ -126,14 +128,6 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
   rw [M.w5] at a4
   rw [M.w6] at a5
   -- the object size, destination, empty slot, no children
-  have ers : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by
-    unfold untyped.retype_size
-    rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 1#u64 0#u64 (by norm_num), bind_ok]
-    dsimp only
-    rw [if_neg (by simp)]
-    simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
-      fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA,
-      error.invalid_arg, error.range]
   have hcnd : obj.Slot.cap bst (tcbExt cn cf) (rcPre s c) = ok (.CNode cn 13#u64 51#u64 0#u64) :=
     (capA_eq _ _).trans (congrArg ok M.capCN)
   have hd := cf.dlt
@@ -155,35 +149,70 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     rw [Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq] at h
     omega
   obtain ⟨i2, e2, hi2⟩ := spec_exists_u (shl1_val (x := cf.sb) hsb)
-  have hfi : nfi.val + 4096 ≤ i2.val := by
+  have hfi : nfi.val + 2 ^ sz.val ≤ i2.val := by
     have := G.lo; have := G.fits; rw [hi2]; omega
+  have hle : nfi.val ≤ i2.val := le_trans (Nat.le_add_right _ _) hfi
   have b2 := UScalar.hBounds i2
   have bn := UScalar.hBounds nfi
   simp [U64.size_def, U64.numBits] at b2 bn
   have hs3 : (core.num.U64.wrapping_sub i2 nfi).val = i2.val - nfi.val := by
     rw [core.num.U64.wrapping_sub_val_eq]; simp [U64.size_def, U64.numBits]; omega
-  have h63 : (12#u64 &&& 63#u64 : U64) = 12#u64 := by rfl
-  have e4 : (core.num.U64.wrapping_sub i2 nfi >>> (12#u64 &&& 63#u64) : Result U64) =
-      ok ⟨(core.num.U64.wrapping_sub i2 nfi).bv >>> 12⟩ := by
-    rw [h63]; exact Fl4ProofsA64.P1.CapRt.shr_u64_eq _ _ (by simp)
-  have hi4 : (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12) : U64).val = (i2.val - nfi.val) / 4096 := by
-    show ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12).toNat = _
+  have h63 : (sz &&& 63#u64 : U64) = sz := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and]
+    show sz.val &&& 63 = sz.val
+    have h := Nat.and_two_pow_sub_one_eq_mod sz.val 6
+    norm_num at h
+    rw [h]; exact Nat.mod_eq_of_lt hsz
+  have e4 : (core.num.U64.wrapping_sub i2 nfi >>> (sz &&& 63#u64) : Result U64) =
+      ok ⟨(core.num.U64.wrapping_sub i2 nfi).bv >>> sz.val⟩ := by
+    rw [h63]; exact Fl4ProofsA64.P1.CapRt.shr_u64_eq _ _ hsz
+  have hi4 : (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> sz.val) : U64).val = (i2.val - nfi.val) / 2 ^ sz.val := by
+    show ((core.num.U64.wrapping_sub i2 nfi).bv >>> sz.val).toNat = _
     rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
-    show (core.num.U64.wrapping_sub i2 nfi).val / 2 ^ 12 = _
+    show (core.num.U64.wrapping_sub i2 nfi).val / 2 ^ sz.val = _
     rw [hs3]
-  have hwin : (1#u64 : U64).val ≤ (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12) : U64).val := by
-    rw [hi4]; simp; omega
+  have hwin : (1#u64 : U64).val ≤ (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> sz.val) : U64).val := by
+    rw [hi4]
+    show 1 ≤ _
+    rw [Nat.le_div_iff_mul_le (Nat.two_pow_pos _)]
+    omega
   obtain ⟨s2, q, a', hst, hrt, hdec⟩ := untyped.decode.okNR (st := bst) hA (s := rcPre s c)
     (extra := rcExtra (tcbExt cn cf)) (slot := tcbSrc cn cf) (ptr := UT) (sb := cf.sb)
     (fi := nfi) a fl4_abi.label.UntypedRetype 6#u64 ib rfl (by simp) hx hsa0 hct a0 a1 a2 a3 a4 a5
-    (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace])
-    ers (by simp) erd ere ern e2 e4 hwin G.align
+    hnv hns
+    ers hsz erd ere ern e2 e4 hwin G.align
   have hargs : UtArgs bst (rcPre s c) (rcExtra (tcbExt cn cf)) (tcbSrc cn cf) UT cf.sb nfi
-      false false t 1#u64 0#u64 cn cf.d 1#u64 :=
-    ⟨tcbExt cn cf, by simp [rcExtra], hsa0, 0#u64, 0#u64, 12#u64, ers, by decide, erd, ere,
+      false false t nt us cn cf.d 1#u64 :=
+    ⟨tcbExt cn cf, by simp [rcExtra], hsa0, 0#u64, 0#u64, sz, ers, hsz, erd, ere,
       ⟨fun h => absurd h (by decide), fun ⟨v, hv⟩ => absurd hv (G.child v)⟩, by simpa using G.align,
       ⟨i2, _, e2, by simpa using e4, hwin⟩, fun h => absurd h (by decide)⟩
   exact ⟨s2, q, a', hst, hrt, hdec, hargs⟩
+
+/-- A Thread object is `2^12` bytes. -/
+theorem untyped.retype_size.tcb : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by
+  unfold untyped.retype_size
+  rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 1#u64 0#u64 (by norm_num), bind_ok]
+  dsimp only
+  rw [if_neg (by simp)]
+  simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
+    fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA,
+    error.invalid_arg, error.range]
+
+/-- **The decode of the Retype of a Thread succeeds** (module docstring; the slot indices and the source's size bits are the step's parameters `cf`;
+`hcn0`: the root CNode is not at address `0`, so a first extra slot is nonzero). -/
+theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {T : Set U64} {s : BS} (a : A)
+    {c sc cn ib UT nfi t : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
+    (hcn0 : 0 < cn.val)
+    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (G : TcbTgt (rcPre s c) cn UT nfi t cf) :
+    ∃ (s2 q : BS) (a' : A), sched.set_thread_state bst (rcPre s c) c sched.TS_RESTART = ok s2 ∧
+      untyped.retype bst ar s2 a (tcbSrc cn cf) false t 1#u64 0#u64 cn cf.d 1#u64 false = ok (core.result.Result.Ok (), q, a') ∧
+      untyped.decode bst ar (rcPre s c) a fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+        (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, a') ∧
+      UtArgs bst (rcPre s c) (rcExtra (tcbExt cn cf)) (tcbSrc cn cf) UT cf.sb nfi false false t
+        1#u64 0#u64 cn cf.d 1#u64 := by
+  exact untyped.decode.rtOk hA a R hcn hcn0 M G (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace])
+    untyped.retype_size.tcb (by simp)
 
 end
 
