@@ -4,9 +4,11 @@ import Fl4ProofsA64.P3.S1aMainEpUsr
 import Fl4ProofsA64.P3.S1aMainUsrApart
 import Fl4ProofsA64.P3.S1aMainRun3Y2
 import Fl4ProofsA64.P3.S1aMainRtWin
+import Fl4ProofsA64.P3.S1aMainW3Apart
+import Fl4ProofsA64.P3.S1aMainOfW
 
 /-!
-P3 (aarch64, W36, c3): **main-line step 9 assembled on `MainRun8Post`** (`main_run_9_step`): the user step, `Untyped_Retype` of an Endpoint into root slot `1002`, one step of the run.
+P3 (aarch64, W36, c3): **main-line step 9 assembled on `MainRun8Post`** (`main_run_9_step`): the user step, `Untyped_Retype` of an Endpoint into root slot `1002`, one step of the run, with what step 10 reads at the exit (`MainOld`, the unchanged words, the new thread's words, the Endpoint).
 
 Premises: `MainRun8Post` (the conjuncts S4's `main_run_8` is to prove; not yet proved), `MIN_BUDGET ≤ sl`, `WClock`. No [S]/[J]. New file only.
 -/
@@ -75,6 +77,10 @@ theorem notPinOld_of {p : MainP} {y : BS} {b : U64}
   · exact hcd h
   · exact nd _ (by simp [layout.node.IDLE_THREAD]) h
 
+/-- **The words entry 9 may write, as numbers** (the root thread's `STATE`, `FAULT_IP`, `DEBUG_PREV`; the idle TCB's; the new thread's window; the node words; root slots `53`, `1001`'s `PREV`, `1002`). -/
+def W9Num (b : U64) : Prop := W3Num TT b ∨ (RRb + 32064 ≤ b.val ∧ b.val < RRb + 32096)
+
+set_option maxHeartbeats 2000000 in
 /-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
 theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS}
     {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS} {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
@@ -92,7 +98,15 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
       syscall.syscall bst AR1 (usrS4 RT y8 epBl epRl) a fl4_abi.syscall.SysSend false = ok (false, y9, a9) ∧
       RunCtx bst g3.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y9 ∧
       SysPlace bst g9.H g9.Cs g9.H.frame g9.H.replies g9.H.ntfns g9.OS y9 (rcExtra (tcbExt (bwv RRb) epCf)) (tcbSrc (bwv RRb) epCf) ∧
-      g9.H EP = some .ep ∧ g3.H EP = none ∧ (∀ x, x ≠ EP → g9.H x = g3.H x) := by
+      g9.H EP = some .ep ∧ g3.H EP = none ∧ (∀ x, x ≠ EP → g9.H x = g3.H x) ∧
+      -- what step 10 reads: `Main8`'s old part at `y9`, the words entry 9 leaves alone, the new thread's words, the Endpoint
+      MainOld g9.H (mainP8 sl y5) y9 ∧
+      (∀ b : U64, Aligned b → ¬ W9Num b → bL.mem y9 b = bL.mem (rcPre (usrS4 RT y8 epBl epRl) RT) b) ∧
+      (∀ F : U64, (224 ≤ F.val ∨ F.val % 32 = 0 ∨ F.val % 32 = 8) → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
+        bL.mem y9 (wa TT F) = bL.mem y8 (wa TT F)) ∧
+      capA bst y9 (mainSlot (bwv RRb) 1002#u64) = .Endpoint EP 0#u64 true true true true ∧
+      bL.mem y9 (epHeadA EP) = 0#u64 ∧ bL.mem y9 (wa EP layout.ep.TAIL_STATE) = 0#u64 ∧ Aligned EP ∧
+      (∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst g3.H.tcbs g3.Cs y9 b ∧ b ∉ g9.H.omega) := by
   obtain ⟨P7, run8, exit8, R8, -, -, -, hSP, M⟩ := P
   obtain ⟨Pold, S3, -⟩ := P7.1.1.1.1
   have hg : g3 = tcbG g' H3 q3 TT := S3.2.2.2
@@ -350,8 +364,188 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     ep_retype E2 R4 (by rw [vRR]; norm_num) Msg Tgt clk hhd hraS hbud KT SC3 Gm rfl rfl
   have run9 := S1aRunG.next run8 ni hW w hP2 u uv step
   have exit9 := S1aStepG.exit Wit2.ar1_total E2 step
-  obtain ⟨-, -, -, -, -, -, -, -, same⟩ := hrest
-  exact ⟨g9, y9, a9, run9, exit9, step, esys, Rg, pl, hEp, hnone, same⟩
+  obtain ⟨capY, ehead, etail, eal, eout, -, tcbKeep, -, same⟩ := hrest
+  have djd : djA (bwv RRb) epCf.d 0 = bwv (RRb + 32 * 1002) := by
+    have z : wa epCf.d (⟨BitVec.ofNat 64 0⟩ : U64) = epCf.d := by
+      apply UScalar.eq_of_val_eq
+      have v0 : (⟨BitVec.ofNat 64 0⟩ : U64).val = 0 := rfl
+      rw [core.num.U64.wrapping_add_val_eq, v0]; simp [U64.size_def, U64.numBits]
+    refine Eq.trans ?_ e1002
+    unfold djA
+    rw [z]
+    rfl
+  -- entry 9 writes `W9Num` words only (from the state with `FAULT_IP` written)
+  have alF : Aligned (Endp.regA RT layout.reg.FAULT_IP) := by
+    have va := Endp.regA_val hT (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
+    have := hT.align
+    unfold Aligned
+    omega
+  have keepW : ∀ b : U64, Aligned b → ¬ W9Num b → bL.mem y9 b = bL.mem (rcPre (usrS4 RT y8 epBl epRl) RT) b := by
+    intro b al hn
+    have vF : (Endp.regA RT layout.reg.FAULT_IP).val = RTb + 528 := by
+      rw [Endp.regA_val hT (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP]), show (RT).val = RTb from vRT,
+        show layout.reg.FAULT_IP.val = 34 by simp [layout.reg.FAULT_IP]]
+    have hF : b ≠ Endp.regA RT layout.reg.FAULT_IP := fun e => hn (Or.inl (Or.inr (Or.inl (by rw [e, vF]))))
+    have node : ∀ o : U64, o.val < 4288 → (o.val = 16 ∨ o.val = 80 ∨ o.val = 56 ∨ o.val = 120 ∨ o.val = 128 ∨ o.val = 88) →
+        b ≠ bL.nodeAt (rcPre (usrS4 RT y8 epBl epRl) RT) (bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT)) o := fun o ho hv e => by
+      have v := nodeAt_val R1.placed ho
+      have c0 : bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT) = 0#u64 := wU.2.1.trans hcx
+      have k0 : bL.ksb (rcPre (usrS4 RT y8 epBl epRl) RT) = KB := wU.1.trans hkx
+      have nb : bL.nodeBase (rcPre (usrS4 RT y8 epBl epRl) RT) 0#u64 = KBn + 223488 := by
+        unfold LawfulStore.nodeBase
+        rw [k0]
+        simp
+      rw [← e, c0, nb] at v
+      refine hn (Or.inl ?_)
+      unfold W3Num
+      omega
+    have vsrc : (tcbSrc (bwv RRb) epCf).val = RRb + 1696 := by rw [esrc, bwv_val (n := RRb + 32 * 53) (by omega)]
+    have v1001 : (bwv (RRb + 32 * 1001)).val = RRb + 32032 := by rw [bwv_val (by omega)]
+    have vd : (djA (bwv RRb) epCf.d 0).val = RRb + 32064 := by
+      have b1 : (bwv (RRb + 32 * 1002)).val = RRb + 32 * 1002 := bwv_val (by omega)
+      have b2 := congrArg UScalar.val djd
+      omega
+    refine (wr.2.2 b al ?_).trans (bL.mem_wr_ne alF al (fun h => hF (UScalar.eq_of_val_eq h).symm)).symm
+    rintro (e | e | e | e)
+    · exact hF e
+    · exact hn (Or.inl (Or.inl (by rw [e, vStA hT, vRT])))
+    · rw [hnxx] at e
+      rcases e with h | h | h | ⟨-, h⟩ | ⟨i, hi, h⟩ | ⟨h, -, -⟩ | h | ⟨u, hu, h⟩
+      · exact hn (Or.inl (by unfold W3Num; rw [h, vsrc]; omega))
+      · exact hn (Or.inl (by unfold W3Num; rw [h, waL _ _ 8 (by simp) (by rw [vsrc]; norm_num), vsrc]; omega))
+      · exact hn (Or.inl (by unfold W3Num; rw [h, waL _ _ 24 (by simp) (by rw [vsrc]; norm_num), vsrc]; omega))
+      · exact hn (Or.inl (by unfold W3Num; rw [h, waL _ _ 16 (by simp) (by rw [v1001]; norm_num), v1001]; omega))
+      · have i0 : i = 0 := by omega
+        subst i0
+        refine hn (Or.inr ?_)
+        rcases h with h | h | h | h
+        · rw [h, vd]; omega
+        · rw [h, waL _ _ 8 (by simp) (by rw [vd]; norm_num), vd]; omega
+        · rw [h, waL _ _ 16 (by simp) (by rw [vd]; norm_num), vd]; omega
+        · rw [h, waL _ _ 24 (by simp) (by rw [vd]; norm_num), vd]; omega
+      · exact absurd h (by unfold WKA; simp)
+      · refine node layout.node.DEBUG_TCBS (by simp [layout.node.DEBUG_TCBS]) (by simp [layout.node.DEBUG_TCBS]) ?_
+        rw [h]
+        exact (nodeAt_of_ksb (LawfulStore.ksb_wr ..) 0#u64 layout.node.DEBUG_TCBS).trans
+          (congrArg (fun cpu => bL.nodeAt (rcPre (usrS4 RT y8 epBl epRl) RT) cpu layout.node.DEBUG_TCBS) (wU.2.1.trans hcx).symm)
+      · have hu3 := M.tcbs u hu
+        have ua : TcbAddr u := by
+          rcases hu3 with e' | e' | e'
+          · rw [e']; exact ID0.ti
+          · rw [e']; exact hT
+          · rw [e']; exact M.dRsc.tt
+        have vdp : (dpA u).val = u.val + 3584 := by
+          unfold dpA; rw [waV (by have := ua.fits; simp; omega)]; simp
+        refine hn (Or.inl ?_)
+        unfold W3Num
+        rw [h, vdp]
+        rcases hu3 with e' | e' | e'
+        · have : u.val = IBn := by rw [e']; show (bwv (IB : U64).val).val = _; rw [bwv_val (by rw [ibv]; norm_num), ibv]
+          omega
+        · have : u.val = RTb := by rw [e']; exact vRT
+          omega
+        · have : u.val = (TT).val := by rw [e']; rfl
+          omega
+    · unfold SchedResW at e
+      rcases e with e | e | e | e | e <;>
+        exact node _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
+          layout.node.IPI_PENDING_HI]) (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+          layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e
+  -- `MainOld` at `y9`: `W9Num` words are not pinned and not changing
+  have G : W3Geo (mainP8 sl y5) mainCf (rcPre (usrS4 RT y8 epBl epRl) RT) (rcPre (usrS4 RT y8 epBl epRl) RT) :=
+    { hk := rfl, hd := rfl, hr := rfl, hcn := rfl, hrsc := rfl, hsc := rfl,
+      hidl := by show (bwv (IB : U64).val).val = _; rw [bwv_val (by rw [ibv]; norm_num), ibv]
+      hksb := wU.1.trans hkx, hcpu := wU.2.1.trans hcx, hks := rfl, hcs := rfl, ht4 := tt_align,
+      htlo := by show _ ≤ (TT).val; omega
+      hthi := by show (TT).val + 4096 ≤ _; rw [vT]; norm_num }
+  have apart : ∀ b : U64, W9Num b → ¬ MainPinOld (mainP8 sl y5) (rcPre (usrS4 RT y8 epBl epRl) RT) b ∧
+      ¬ MainChgOldAddr (mainP8 sl y5) (rcPre (usrS4 RT y8 epBl epRl) RT) b := by
+    rintro b (h | ⟨h1, h2⟩)
+    · exact G.apart_of_num h
+    · refine ⟨fun hp => ?_, fun hc => ?_⟩
+      · have := G.pin_num hp
+        clear hp
+        omega
+      · have := G.chg_num hc
+        omega
+  have kc : ∀ b : U64, Aligned b → MainChgOldAddr (mainP8 sl y5) (rcPre (usrS4 RT y8 epBl epRl) RT) b →
+      bL.mem y9 b = bL.mem (rcPre (usrS4 RT y8 epBl epRl) RT) b := fun b al hc =>
+    keepW b al (fun h => (apart b h).2 hc)
+  have wr' : WritesIn bst (rcPre (usrS4 RT y8 epBl epRl) RT) y9 (fun b => Aligned b ∧ W9Num b) := by
+    refine ⟨wr.1.trans (LawfulStore.ksb_wr ..).symm, wr.2.1.trans (LawfulStore.cpu_wr ..).symm, fun b al hb => ?_⟩
+    exact keepW b al (fun h => hb ⟨al, h⟩)
+  have hcn : bL.cpu y9 = bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT) := wr'.2.1
+  have hksn : bL.ksb y9 = bL.ksb (rcPre (usrS4 RT y8 epBl epRl) RT) := wr'.1
+  have cnA := M.old.cnAl
+  have scs : ∀ x ∈ g3.H.scs, x ∈ g9.H.scs := fun x hx => by
+    have ne : x ≠ EP := fun e => by
+      obtain ⟨z, hz⟩ := hx
+      rw [e, hnone] at hz
+      cases hz
+    obtain ⟨z, hz⟩ := hx
+    exact ⟨z, (same x ne).trans hz⟩
+  have old9 : MainOld g9.H (mainP8 sl y5) y9 := by
+    refine MainOld.of_writes (p := mainP8 sl y5) (v := (mainP8 sl y5).vals) (T := g3.H.tcbs) oldx wr' (fun b _ h => (apart b h.2).1) R1.placed
+      (mainFit_boot TT sl |> fun f => { tr := f.tr, ti := f.ti, scFit := f.scFit, rscFit := f.rscFit, cnFit := f.cnFit }) scs ?_
+    have alC : ∀ b : U64, MainChgOldAddr (mainP8 sl y5) (rcPre (usrS4 RT y8 epBl epRl) RT) b → b.val % 8 = 0 →
+        bL.mem y9 b = bL.mem (rcPre (usrS4 RT y8 epBl epRl) RT) b := fun b h h8 => kc b h8 h
+    have e2 : (wa (mainSlot (bwv RRb) 2#u64) 24#u64).val = RRb + 88 := by
+      have e : (mainSlot (bwv RRb) 2#u64).val = RRb + 64 := by
+        rw [mainSlot_val (by rw [vRR]; norm_num) (by norm_num), vRR]; rfl
+      rw [waL _ _ 24 (by simp) (by rw [e]; norm_num), e]
+    have e3 : (wa (mainSlot (bwv RRb) 3#u64) 24#u64).val = RRb + 120 := by
+      have e : (mainSlot (bwv RRb) 3#u64).val = RRb + 96 := by
+        rw [mainSlot_val (by rw [vRR]; norm_num) (by norm_num), vRR]; rfl
+      rw [waL _ _ 24 (by simp) (by rw [e]; norm_num), e]
+    have esc : (scTcbA (mainP8 sl y5).sc).val % 8 = 0 := by
+      have al := oldx.scAl
+      have f := (mainFit_boot TT sl).scFit
+      change (mainP8 sl y5).sc.val % 8 = 0 at al
+      change (mainP8 sl y5).sc.val + 128 ≤ 2 ^ 64 at f
+      unfold scTcbA
+      rw [waV (by simp [layout.sc.TCB]; omega)]
+      simp [layout.sc.TCB]; omega
+    refine { nxCn := ?_, nxVs := ?_, scTcb := ?_, q255 := ?_ }
+    · exact (alC _ (Or.inl rfl) (by show (wa (mainSlot (bwv RRb) 2#u64) 24#u64).val % 8 = 0; rw [e2])).trans oldx.nxCn
+    · exact (alC _ (Or.inr (Or.inl rfl)) (by show (wa (mainSlot (bwv RRb) 3#u64) 24#u64).val % 8 = 0; rw [e3])).trans oldx.nxVs
+    · exact (alC _ (Or.inr (Or.inr (Or.inl rfl))) esc).trans oldx.scTcb
+    · have lt : (rqOff 255#u64).val < 4288 := by
+        have h255 : (255#u64).val = 255 := by simp
+        rw [rqOff_val (p := 255#u64) (by omega)]; omega
+      have h8 : (rqOff 255#u64).val % 8 = 0 := by
+        have h255 : (255#u64).val = 255 := by simp
+        rw [rqOff_val (p := 255#u64) (by omega)]; omega
+      have h := alC _ (Or.inr (Or.inr (Or.inr rfl))) (nodeAt_aligned R1.placed lt h8)
+      have q := oldx.q255
+      unfold LawfulStore.rqQ at q ⊢
+      rw [hcn, nodeAt_of_ksb hksn, h]
+      exact q
+  have ttKeep : ∀ F : U64, (224 ≤ F.val ∨ F.val % 32 = 0 ∨ F.val % 32 = 8) → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
+      bL.mem y9 (wa TT F) = bL.mem y8 (wa TT F) := fun F h1 h2 h3 h4 => by
+    have tt : TcbAddr TT := M.dRsc.tt
+    have v : (wa TT F).val = UTb + 4096 + F.val := by
+      rw [waV (by have := tt.fits; omega), vT]
+    refine (tcbKeep TT F M.tIn (fun e => by have := congrArg UScalar.val e; rw [vT, vRT] at this; omega) h1 h2 h3 h4).trans
+      (wU.2.2 _ (by unfold Aligned; omega) ?_)
+    intro hu
+    rcases hu with ⟨q, hq, e⟩ | ⟨q, hq, e⟩ | e
+    · have := ep_bl_page q hq
+      rw [e, v] at this
+      omega
+    · have h37 := ep_rl_lt q hq
+      have h5 : (wa TT F).val = (RT).val + 256 + 8 * q.1.val := by rw [e]; exact Endp.regA_val hT (i := q.1) h37
+      have vr : (RT).val = RTb := vRT
+      omega
+    · have e34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
+      have h5 : (wa TT F).val = (RT).val + 256 + 8 * layout.reg.FAULT_IP.val := by
+        rw [e]; exact Endp.regA_val hT (i := layout.reg.FAULT_IP) (by omega)
+      have vr : (RT).val = RTb := vRT
+      omega
+  have cap2 : capA bst y9 (mainSlot (bwv RRb) 1002#u64) = .Endpoint EP 0#u64 true true true true := by
+    rw [sl_eq 1002#u64 (by simp)]
+    rw [djd] at capY
+    exact capY
+  exact ⟨g9, y9, a9, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout⟩
 
 end
 
