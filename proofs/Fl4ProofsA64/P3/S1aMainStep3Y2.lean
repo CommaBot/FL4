@@ -180,12 +180,11 @@ theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     have h1 : w1H KB IB 1 t = some .tcb := w1_idleT lay1 hid
     have h2 : t ∉ ({bwv KTb} : Set U64) := fun e => by
       rw [Set.mem_singleton_iff] at e
-      have h3 : (HK) t = some (.other 12) := KtH.kt t (by rw [e]; rfl)
-      have h4 : (HK) (bwv UTb) = none := absent'
-      subst e
-      have := w1H_tcbs lay1 (t := bwv KTb) h1
-      revert this
-      simp [bwv]
+      obtain ⟨c, hc, ec⟩ := hid
+      have c0 : c = 0 := by omega
+      rw [c0, e, bwv_val (n := KTb) (by decide)] at ec
+      revert ec
+      first | decide | (simp; done) | (norm_num; done)
     exact (Heap.add_of_not (H := w1H KB IB 1) (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) h2).trans h1
   · have hr : (HK) (bwv RTb) = some .tcb := by
       obtain ⟨-, -, -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
