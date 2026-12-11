@@ -9,7 +9,6 @@ step-3 exit state `y` with `MainInv H p y`, the user step and the `SetSchedParam
 The user step writes the three extra-cap words of the IPC buffer (`bl4`) and the registers (`rl4`).
 
 Premises: [P] `hP` (`ArchPlat`), `hclk` (the arch clock reads `CUR_TIME`); [W] `hbud` (the root SC's head covers the minimal budget);
-[g] `hra` (the root SC's head `amount` word is not written by the user step: the ring entry may lie beyond the 128 bytes of `BufOff`);
 [g] `hUP`, `hbo`, `hAp` (the buffer words are in a user page, off every region the step reads and off every `OS` slot);
 step-3 exit facts not in `MainInv`: `RunCtx`, `SysPlace`, `ib ≠ 0`, `t ≠ 0`. The premises are not shown satisfiable together on one state **[V?]**.
 No [S]/[J]. New file only.
@@ -66,6 +65,23 @@ theorem notUsrAW4 {r ib mcp a : U64} (hT : TcbAddr r) (hb : ∀ q ∈ bl4 ib, q.
     have := congrArg UScalar.val e
     omega
 
+/-- **The root SC's head `amount` word** lies in the 128-byte SC (a two-refill ring, `rscHi2`). -/
+theorem raHead_in {H : Heap} {p : MainP} {y : BS} (inv : MainInv H p y) :
+    Aligned (raA p.rsc p.hi) ∧ p.rsc.val + 96 ≤ (raA p.rsc p.hi).val ∧ (raA p.rsc p.hi).val + 8 ≤ p.rsc.val + 128 := by
+  have f := inv.dRsc.scFit
+  have h2 := inv.rscHi2
+  have a8 := inv.rscAl
+  have e1 : (core.num.U64.wrapping_mul p.hi layout.sc.REFILL_SIZE).val = p.hi.val * 16 := by
+    have c : (layout.sc.REFILL_SIZE).val = 16 := by simp [layout.sc.REFILL_SIZE]
+    rw [core.num.U64.wrapping_mul_val_eq, c]; simp [U64.size_def, U64.numBits]; omega
+  have e2 : (wa p.rsc layout.sc.REFILLS).val = p.rsc.val + 96 := waL _ _ 96 (by simp [layout.sc.REFILLS]) (by omega)
+  have e3 : (rtA p.rsc p.hi).val = p.rsc.val + 96 + p.hi.val * 16 := by
+    unfold rtA; rw [waV (by rw [e1, e2]; omega), e1, e2]
+  have e4 : (raA p.rsc p.hi).val = p.rsc.val + 104 + p.hi.val * 16 := by
+    unfold raA; rw [waL _ _ 8 (by simp) (by omega), e3]; omega
+  refine ⟨?_, by omega, by omega⟩
+  unfold Aligned; omega
+
 /-- **Step 4 of the main line** (module docstring). -/
 theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {gslot : U64} {g g1 : S1aG BS} {s y : BS} (p : MainP) {ib mcp : U64}
@@ -77,9 +93,7 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (hib : ib ≠ 0#u64) (ht0 : p.t ≠ 0#u64) (hmcp : mcp.val ≤ 255)
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
     (hUP : UsrPage g1 y (bl4 ib)) (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1)
-    (hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
-    (hra : Aligned (raA p.rsc p.hi) ∧ (∀ q ∈ bl4 ib, q.1 ≠ raA p.rsc p.hi) ∧
-      ((raA p.rsc p.hi).val < p.r.val + 256 ∨ p.r.val + 552 ≤ (raA p.rsc p.hi).val)) :
+    (hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32)) :
     ∃ y' : BS,
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y' ∧
       S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y' ∧
@@ -94,6 +108,12 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have ht := M.tt
   have hrf := hr.fits
   have htf := ht.fits
+  have hra : Aligned (raA p.rsc p.hi) ∧ (∀ q ∈ bl4 ib, q.1 ≠ raA p.rsc p.hi) ∧
+      ((raA p.rsc p.hi).val < p.r.val + 256 ∨ p.r.val + 552 ≤ (raA p.rsc p.hi).val) := by
+    have h := raHead_in inv
+    refine ⟨h.1, fun q hq e => ?_, ?_⟩
+    · have := (hbo q hq).rsc; rw [e] at this; omega
+    · have := M.scR; omega
   have hal4 : ∀ q ∈ bl4 ib, Aligned q.1 := fun q hq => by
     obtain ⟨ptr, sl, size, rights, x1, x2, x3, x4, bits, hpg, hsl, hcp, hbits, hb, hw⟩ := hUP.ex
     exact (hw q hq).2.1

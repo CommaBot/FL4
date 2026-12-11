@@ -7,7 +7,7 @@ user step and the `TCBConfigure` entry. The step-5 premises are the step-3 facts
 its write set.
 
 Premises: those of `main_step4`; [P] none new; [g] `hbo`/`hAp` for the step-5 registers, `hOS4` (what step 4 writes is
-off every `OS` slot), `hra` (the root SC head's `amount` word is not written), `hsx0`/`hsx1` (the root TCB's slot
+off every `OS` slot), `hsx0`/`hsx1` (the root TCB's slot
 addresses are canonical); the two cap encodings `hE0`/`hE1`. The premises are not shown satisfiable together **[V?]**.
 No [S]/[J]. New file only.
 -/
@@ -72,12 +72,6 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
     (hUP : UsrPage g1 y (bl4 ib)) (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1)
     (hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
-    (hra : Aligned (raA p.rsc p.hi) ∧ (∀ q ∈ bl4 ib, q.1 ≠ raA p.rsc p.hi) ∧
-      ((raA p.rsc p.hi).val < p.r.val ∨ p.r.val + 4096 ≤ (raA p.rsc p.hi).val) ∧
-      ((raA p.rsc p.hi).val < p.t.val ∨ p.t.val + 4096 ≤ (raA p.rsc p.hi).val) ∧
-      ((raA p.rsc p.hi).val < p.sc.val ∨ p.sc.val + 128 ≤ (raA p.rsc p.hi).val) ∧
-      ((raA p.rsc p.hi).val < p.cn.val ∨ p.cn.val + 2 ^ 18 ≤ (raA p.rsc p.hi).val) ∧
-      (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ raA p.rsc p.hi))
     (hOS4 : ∀ b, SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b →
       ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
     (hAp5 : ∀ b, UsrAW (bl5 ib) rl5 p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
@@ -100,10 +94,18 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
           SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∧
         WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
           CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b) := by
+  have hra : Aligned (raA p.rsc p.hi) ∧ (∀ q ∈ bl4 ib, q.1 ≠ raA p.rsc p.hi) ∧
+      (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ raA p.rsc p.hi) := by
+    have h := raHead_in inv
+    refine ⟨h.1, fun q hq e => ?_, fun o ho e => ?_⟩
+    · have := (hbo q hq).rsc; rw [e] at this; omega
+    · have := inv.dRsc.nSc o ho; rw [e] at this; omega
   have hrAB : (raA p.rsc p.hi).val < p.r.val + 256 ∨ p.r.val + 552 ≤ (raA p.rsc p.hi).val := by
-    rcases hra.2.2.1 with h | h <;> omega
+    have h := raHead_in inv
+    have := inv.dRsc.scR
+    omega
   obtain ⟨y4, prev4, exit4, R4y, w4, q1, q2, q3, q4, q5, q6⟩ := main_step4 p prev exit R inv hP a hclk hbud hib ht0 hmcp
-    hSP hUP hbo hAp ⟨hra.1, hra.2.1, hrAB⟩
+    hSP hUP hbo hAp
   have M := inv.dRsc
   have hr := M.tr
   have ht := M.tt
@@ -188,9 +190,12 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     · have := (hbo q hq).rsc; rw [e] at this; omega
     · have := M.nSc o ho; omega
   have kra : bL.mem y4 (raA p.rsc p.hi) = bL.mem y (raA p.rsc p.hi) := by
-    obtain ⟨a0, hb, hR, hT', hS, -, hN⟩ := hra
-    exact k4 _ a0 hb hrAB (ne _ _ (by omega)) (ne _ _ (by omega)) (ne _ _ (by omega)) (ne _ _ (by omega))
-      (ne _ _ (by omega)) hN
+    have h := raHead_in inv
+    have rR := M.scR
+    have rT := M.scT
+    have ds := inv.dScs
+    exact k4 _ hra.1 hra.2.1 hrAB (ne _ _ (by omega)) (ne _ _ (by omega)) (ne _ _ (by omega)) (ne _ _ (by omega))
+      (ne _ _ (by omega)) hra.2.2
   -- the user step and the entry state of step 5
   have hW4 : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b ∨ SspW x4 p.r p.t p.sc mcp b →
       ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) := fun b h => h.elim (hAp b) (hOS4 b)
