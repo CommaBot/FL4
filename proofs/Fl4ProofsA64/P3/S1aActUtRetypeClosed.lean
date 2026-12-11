@@ -106,7 +106,7 @@ theorem ut_hRet (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64
     rfl
   refine ⟨{ slot := SLU, bits_left := 0#u64 }, bwv UTb, 20#u64, 0#u64, witInfoU, bwv IPb, 6#u64, dest, off, a', lo, hi,
     (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU,
-    fun _ => rfl, ?_, E, Or.inl (Or.inl two)⟩
+    fun _ => rfl, ?_, fun _ h c _ f => E.mono (UbFr.subUq c.uf f h), Or.inl (Or.inl two)⟩
   rw [syscall.decode_invocation.untyped_eq]
   exact run
 
