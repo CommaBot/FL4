@@ -3689,6 +3689,7 @@ import Fl4ProofsA64.P3.S1aBudArch
 import Fl4ProofsA64.P1.S1aInsFoot
 import Fl4ProofsA64.P1.S1aSlotFp
 import Fl4ProofsA64.P3.S1aTcbPost
+import Fl4ProofsA64.P3.S1aMainBootFacts
 import Fl4ProofsA64.P3.S1aSspOkA
 import Fl4ProofsA64.P3.S1aActCfgPre
 import Fl4ProofsA64.P3.S1aCfgPreMsg
