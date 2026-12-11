@@ -128,9 +128,9 @@ theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
           S1aChainD bst AR1 H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp
             (insert (bwv KTb) w1Tb) (HvRt bst (s1aRtSlots OS1 false nt us aligned win) q) ∅ {bwv KTb}
             (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192)
-            Ac'' S2Q (utTyK r mt sl uw Re bits) s' ⦄ := by
+            Ac'' S2Q (utTyK r mt sl uw Re bits) s' ⦄ ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨a1, hbud, hpre⟩ := ut_hpreN O hsl hr a ha
-  obtain ⟨Pp, D0⟩ := ut_chainKUN (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, hPp, D0⟩ := ut_chainKUN_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
   have ni : bL.idleW SU ≠ bL.curW SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.2.1
   have nvm : bL.mem SU (stA (bL.curW SU)) ≠ sched.TS_RUNNING_VM := by
@@ -142,15 +142,15 @@ theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
   · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hus, ex, facts, hRet⟩ := ut_hRetN hpin hfam O OU U hsl hr a1 false
     exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, hus, ex, facts,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr (Or.inl ⟨rfl, rfl⟩)) D0 ut_sysPlaceK
-        ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
+        ut_decPreK.user hC ni nvm hRV hpre hal hRet, hPp⟩
   · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hus, ex, facts, hRet⟩ := ut_hRetN hpin hfam O OU U hsl hr a1 true
     exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, hus, ex, facts,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inl ⟨rfl, rfl⟩) D0 ut_sysPlaceK
-        ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
+        ut_decPreK.user hC ni nvm hRV hpre hal hRet, hPp⟩
   · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hus, ex, facts, hRet⟩ := ut_hRetN hpin hfam O OU U hsl hr a1 true
     exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, hus, ex, facts,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr (Or.inr ⟨rfl, rfl⟩)) D0 ut_sysPlaceK
-        ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
+        ut_decPreK.user hC ni nvm hRV hpre hal hRet, hPp⟩
 
 
 set_option maxHeartbeats 16000000 in

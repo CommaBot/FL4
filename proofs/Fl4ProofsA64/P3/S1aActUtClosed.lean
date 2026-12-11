@@ -90,7 +90,7 @@ theorem ut_decodeRel (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 
 
 set_option maxHeartbeats 16000000 in
 /-- **Closed** (to the end state of the decode, no assumed hook): the Retype at `AR1` succeeds, creates an Endpoint at `UTb`, and the chain holds over the grown heap (module docstring). -/
-theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+theorem ut_retype_closed_pp (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (n : U64) (a : WA) :
     ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
@@ -102,7 +102,7 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
       Ub' ⊆ w1Ub ∧
       S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
         (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-        (utTyK r mt sl uw Re bits) q := by
+        (utTyK r mt sl uw Re bits) q ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨s', a', _, _, _, _, _, _, _, hdec', hcur', hrel, hk', hs, -⟩ := ut_decodeRel O OU U hsl hr a
   -- the root TCB's CNode cap and root slot `1000` at the start
   have rtMem : slotIdx (bwv RTb) 0#u64 ∈ w1OS KB IB 1 := Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)
@@ -116,7 +116,7 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
     rw [capS2_rs (c0 := WitMsg.retype) (i := 1000) (by norm_num) v1000]
     exact (capOf_null 1 1000).2 (capOf_big (by norm_num))
   -- the decode's creation record
-  obtain ⟨Pp, Ub', hUb, g⟩ := ut_growChainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n a 1#u64 6#u64
+  obtain ⟨Pp, Ub', hUb, g, hPp⟩ := ut_growChainK_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n a 1#u64 6#u64
     (bwv IPb)
   rw [hdec', WP.spec_ok] at g
   obtain ⟨H', OS', g⟩ := g
@@ -157,7 +157,24 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
       have e20 : (2 : Nat) ^ 20 = 1048576 := by norm_num
       rw [z0, z20, e20] at valid
       omega
-  exact ⟨s', a', H', _, Pp, Ub', Hr', Ac', hdec', none, ep, null1000, ⟨badge, x, y, z, w, cap⟩, hUb, D'⟩
+  exact ⟨s', a', H', _, Pp, Ub', Hr', Ac', hdec', none, ep, null1000, ⟨badge, x, y, z, w, cap⟩, hUb, D', hPp⟩
+
+/-- `ut_retype_closed_pp` without the value of the pool pages. -/
+theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (Re bits : U64 → Nat) (n : U64) (a : WA) :
+    ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
+      untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
+        (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
+      HK (bwv UTb) = none ∧ H' (bwv UTb) = some .ep ∧
+      capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
+      (∃ badge x y z w, capA bst q (bwv (RRb + 32 * 1000)) = .Endpoint (bwv UTb) badge x y z w) ∧
+      Ub' ⊆ w1Ub ∧
+      S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
+        (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
+        (utTyK r mt sl uw Re bits) q := by
+  obtain ⟨q, a', H', OS', Pp, Ub', Hr', Ac', h1, h2, h3, h4, h5, h6, h7, -⟩ := ut_retype_closed_pp O OU U hsl hr (r := r) (mt := mt) (sl := sl) Re bits n a
+  exact ⟨q, a', H', OS', Pp, Ub', Hr', Ac', h1, h2, h3, h4, h5, h6, h7⟩
 
 end
 
