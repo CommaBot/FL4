@@ -30,10 +30,10 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- **The words step 3 may write** (module docstring): no existential, a function of the entry state `s`, the invoking thread `c`, the CNode `cn`, the Untyped `UT`, the new TCB `t` and the heap `H`. -/
 def W3 (s : BS) (c cn t : U64) (cf : Tcb3Cfg) (H : Heap) (b : U64) : Prop :=
-  b = stA c ∨ b = bL.nodeAt s (bL.cpu s) layout.node.SCHED_ACTION ∨ b = Endp.regA c layout.reg.FAULT_IP ∨
-  SchedResW s b ∨
-  RFw' bst H (bL.wr s (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn cf) (nxA bst (bL.wr s (stA c) sched.TS_RESTART) (tcbSrc cn cf))
-    t 12#u64 (djA cn cf.d) 1 b
+  b = stA c ∨ b = bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.SCHED_ACTION ∨ b = Endp.regA c layout.reg.FAULT_IP ∨
+  SchedResW (rcPre s c) b ∨
+  RFw' bst H (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn cf)
+    (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) t 12#u64 (djA cn cf.d) 1 b
 
 /-- **The facts about the exit state of step 3** (module docstring). -/
 structure Post3 (g g' : S1aG BS) (s y : BS) (extra : Aeneas.Std.Array obj.Slot 3#usize) (c cn UT nfi t : U64) (cf : Tcb3Cfg) : Prop where
