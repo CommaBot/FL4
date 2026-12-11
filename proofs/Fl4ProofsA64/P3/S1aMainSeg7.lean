@@ -42,13 +42,14 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (R : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib z) (m : Main7 g1.H p z) (hrr : p.RrOk)
     (a : WA) (hclk : ClockStill (st := bst) AR1 a z)
     (hmin : ∀ mb : U64, mb.bv = Fl4SpecA64.MIN_BUDGET → mb.val ≤ p.hA.val)
-    (hIdle : bL.idleW z ≠ p.t) (hcnk : p.crg = 13#u64 ∧ p.cg = 51#u64 ∧ p.cd = 0#u64)
+    (hcnk : p.crg = 13#u64 ∧ p.cg = 51#u64 ∧ p.cd = 0#u64)
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS z extra gslot)
     (U : Usr7 g1 p z) :
     ∃ y : BS,
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y ∧
       S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y ∧
       RunCtx0 bst g1.H.tcbs p.t p.sc p.cp y ∧ MainEnd p.t y := by
+  have hIdle : bL.idleW z ≠ p.t := by rw [m.idleW]; exact m.idlNe
   obtain ⟨Q, Rq, sq⟩ := sqi_of_exit exit
   obtain ⟨Ac, blk⟩ := exit_blk exit
   have M := m.dRsc
