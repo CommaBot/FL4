@@ -9,12 +9,8 @@ Step 2 (`rc_cfg_step`, `S1aStepAny.schedCtl`): `SchedControl_ConfigureFlags` of 
 Conclusion: one `S1aRunG` from the Retype witness to the exit state `y2`, `S1aExitState` at `y2`, and for the new SC `UTb`: `rperiod = 0`, `rmax = 2`, head 0 / tail 1, refill 0 = `(wNow, 20000)`, refill 1 = `(wNow, 0)`, `CORE = 0`, `BADGE = 0`, `SPORADIC = 0`, `scTcb = 0`; it is in the chain's active set.
 
 **The conclusion contains every conjunct of `utRetype_run_sc` (`number := SysSend`) unchanged**, then the second step's. Which conjunct pins which existential:
-`Pp` is **not pinned** (it is the chain's `Pp` set, an existential of the Retype witness; nothing here constrains it, and nothing needs it to be pinned);
-`H'`: determined point by point by the three conjuncts on `g'.H` (`(utG …).H UTb = none` with `g'.H UTb = some (.sc 7)` and `∀ x ≠ UTb, g'.H x = (utG …).H x`; `g'.H = H'`);
-`q`: by the decode equation `untyped.decode … = ok (.Ok (), q, a2)`;
-**`OS1` is not pinned**: the statement determines only `s1aRtSlots OS1 false nt us aligned win` (by `g'.OS = w1OS KB IB 1`), not `OS1` itself;
-`aligned`, `nt`, `us`, `win`: each by its equation (`aligned = bwv UTb`, `nt.val = 5`, `us.val = 7`, `win.val = 1`);
-`g'`: by `g' = { utG … with H := H', OS := s1aRtSlots OS1 … , Hr := HvRt … q, U := rtUserSet … }` and the quantities above (`Pp` and `OS1` excepted: they are constrained only through projections of `g'`);
+`Pp` is **not pinned** (it is the chain's `Pp` set, an existential of the Retype witness; nothing here constrains it, and nothing needs it to be pinned); `H'`, `OS1`, `q`, `aligned`, `nt`, `us`, `win`, `g'`: by `g' = { utG … with H := H', OS := s1aRtSlots OS1 … , Hr := HvRt … q, U := rtUserSet … }`
+together with `nt.val = 5`, `us.val = 7`, `aligned = bwv UTb`, `win.val = 1`, `(utG …).H UTb = none`, `g'.H UTb = some (.sc 7)`, `∀ x ≠ UTb, g'.H x = (utG …).H x` (the heap is the witness heap plus the new SC), `g'.OS = w1OS KB IB 1` and the decode equation `untyped.decode … = ok (.Ok (), q, a2)` (which pins `q`, hence `g'.Hr`);
 `res`, `s'`, `a'`: by `syscall … SU a SysSend false = ok (res, s', a')` (and `a1` by `budget_ok … = ok (true, SU, a1)`, `a2` by the decode equation); `y2`, `a4`: by the second syscall equation `syscall … (cfgS4 20 s') a SysSend false = ok (false, y2, a4)`, where `cfgS4 20 s'` writes explicitly the two buffer words and the six registers of the user step (`usrBuf`, `usrReg`);
 the run by `S1aRunG … SU g' y2`; **`Ub` (the chain's user-frame set at `y2`) is not pinned** (existential inside the chain, as in `S1aExitState`); `Ac` is pinned by `S1aChainD … Ac …`; `bwv UTb ∈ Ac` is **not an independent fact**: it is equivalent to `refill_max ≠ 0` of the new SC (the chain's `act` field), which is the `rmax = 2` conjunct.
 **The second entry runs from the first entry's initial arch state `a`, not from the state `a'` the first entry returned.** `AR1.now` (`P3/A64Wit2ArchA.lean:64`) reads `Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1)` and bumps `timeState`; from `a'` it reads the *second* raw sample, and `OpaqueWA` knows the oracle only as monotone
@@ -70,7 +66,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧
       (fl4_abi.syscall.SysSend = fl4_abi.syscall.SysSend →
         SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra (bwv (RRb + 32 * 53))) ∧
-      g'.OS = w1OS KB IB 1 ∧
+      g'.OS = w1OS KB IB 1 ∧ res = false ∧
       ∃ (y2 : BS) (a4 : WA),
           S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
             (utG r mt sl uw Re bits Pp) ((witSuN 5#u64 7#u64 r wNow mt sl uw)) g' y2 ∧
@@ -92,7 +88,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy⟩ := ut_postSc O OU U hsl hr a ha
   have hyy := ok_inj_ff (e.symm.trans esys)
   simp only [Prod.mk.injEq] at hyy
-  obtain ⟨-, hs, ha'⟩ := hyy
+  obtain ⟨hres, hs, ha'⟩ := hyy
   subst hs
   subst ha'
   have hPl' := hPl rfl
@@ -212,7 +208,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     exact BitVec.le_def.1 hsl
   have teT : g'.H.tcbs = (HK).tcbs := teq
   refine ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
-    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, ?_⟩
+    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, hres, ?_⟩
   have wnow : bL.mem (rcPre (cfgS4 20#u64 s') RT) (bL.nodeAt (rcPre (cfgS4 20#u64 s') RT) (bL.cpu (rcPre (cfgS4 20#u64 s') RT))
       layout.node.CUR_TIME) = wNow := by
     have ho : (layout.node.CUR_TIME).val < 4288 := by simp [layout.node.CUR_TIME]

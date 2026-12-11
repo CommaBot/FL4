@@ -57,14 +57,13 @@ end
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **`Post_yield`: the thread switched in satisfies `RunCtx`** (module docstring). `hflags`.. `hcap` are `t`'s own words at `x` (the yield writes none of them). -/
-theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 → U64 → List U64} {R : U64 → List U64}
-    {t osc tsc hi ti c cn ib : U64} (E : YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c) (htT : t ∈ T)
+/-- **`Post_yield`: the thread switched in satisfies `RunCtx0`** (module docstring; the thread has no IPC buffer requirement). `hflags`.. `hcn` are `t`'s own words at `x` (the yield writes none of them). -/
+theorem YieldExit.runCtx0 {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    {t osc tsc hi ti c cn : U64} (E : YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c) (htT : t ∈ T)
     (htI : bL.idleW x ≠ t) (hflags : bL.mem x (wa t 3456#u64) = 0#u64) (hyld : bL.mem x (yieldA t) = 0#u64)
     (hsc : bL.mem x (scA t) = tsc) (hcn : capA bst x (slotIdx t 0#u64) = .CNode cn 13#u64 51#u64 0#u64)
-    (hib : ∃ iv : U64, bL.mem x (wa t 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64)
-    (hcap : capA bst x (slotIdx t 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64) :
-    RunCtx bst T t tsc cn ib s' := by
+    :
+    RunCtx0 bst T t tsc cn s' := by
   obtain ⟨ecur, erun, -, einv, ecs, -, eact, erep, einq, -, -, -, -, eidle, eks, ecp, ek, etm, erh⟩ := E
   have hta : TcbAddr t := einv.tcbs t htT
   have nA : ∀ o, bL.nodeA s' o = bL.nodeA x o := fun o => by
@@ -96,8 +95,6 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
       scw := ?_
       inq := einq
       cnode := ?_
-      ibv := ?_
-      ibcap := ?_
       placed := einv.nodes _ einv.cur
       csc := ?_
       act := eact
@@ -115,6 +112,32 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
     rw [kf 0#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
       kf 8#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
     exact hcn
+  · unfold LawfulStore.cscW; rw [nA]; exact ecs
+  · rw [nA]; exact erep
+  · rw [nA]; exact etm
+  · rw [nA]; exact erh
+
+/-- **`Post_yield` with the IPC buffer**: `YieldExit.runCtx0` and the buffer facts of `t` (`hib`, `hcap`: `t`'s own words at `x`, which the yield does not write). -/
+theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    {t osc tsc hi ti c cn ib : U64} (E : YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c) (htT : t ∈ T)
+    (htI : bL.idleW x ≠ t) (hflags : bL.mem x (wa t 3456#u64) = 0#u64) (hyld : bL.mem x (yieldA t) = 0#u64)
+    (hsc : bL.mem x (scA t) = tsc) (hcn : capA bst x (slotIdx t 0#u64) = .CNode cn 13#u64 51#u64 0#u64)
+    (hib : ∃ iv : U64, bL.mem x (wa t 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64)
+    (hcap : capA bst x (slotIdx t 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64) :
+    RunCtx bst T t tsc cn ib s' := by
+  have R0 := E.runCtx0 htT htI hflags hyld hsc hcn
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, eidle, eks, ecp, ek, -, -⟩ := E
+  have hta : TcbAddr t := R0.taddr
+  have kf : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
+      K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 → bL.mem s' (wa t K) = bL.mem x (wa t K) := ek
+  have e2 : slotIdx t 2#u64 = wa t 64#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [slotIdx_val (by have := hta.fits; omega) (by simp), Endp.tw_val hta (by simp)]; simp
+  have e72 : wa (slotIdx t 2#u64) 8#u64 = wa t 72#u64 := by
+    rw [e2]; apply UScalar.eq_of_val_eq
+    rw [core.num.U64.wrapping_add_val_eq, Endp.tw_val hta (by simp), Endp.tw_val hta (by simp)]
+    have := hta.fits; simp [U64.size_def, U64.numBits]; omega
+  refine RunCtx.mk0 R0 ?_ ?_
   · obtain ⟨iv, h1, h2⟩ := hib
     exact ⟨iv, by rw [kf 3512#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h1, h2⟩
   · unfold capA at hcap ⊢
@@ -122,10 +145,6 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
     rw [kf 64#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
       kf 72#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
     exact hcap
-  · unfold LawfulStore.cscW; rw [nA]; exact ecs
-  · rw [nA]; exact erep
-  · rw [nA]; exact etm
-  · rw [nA]; exact erh
 
 set_option maxHeartbeats 16000000 in
 /-- **The whole `Yield` entry, success branch, root thread → another thread** (module docstring). -/
