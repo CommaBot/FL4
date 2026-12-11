@@ -15,7 +15,8 @@ and `decode_invocation` returns `InvalidCapability`.  **`s2_nullSend_fail`** run
 lookup fails (`GuardMismatch`) and the blocking `Send` takes `handle_fault`.  Both instantiate every premise of the entry (`s2c_invFail_run`; `hCs` from
 `Cs = bootCs 1`) and run to the exit state with the chain; the final state of the thread is not stated.
 
-**Not witnessed**: a failed `Call` (`reply_error`) [V?]; the arch-cap family of `DecStay` [V?]; the extra-cap-lookup failure.
+The decode-`Err` branch of a failed `Call` (`reply_error`) is witnessed in `S1aActEntFailRun`.
+**Not witnessed**: the arch-cap family of `DecStay` [V?]; the extra-cap-lookup failure.
 
 Premises: [P] `Wit2.OpaqueWA`. No `[J]` / `[S]`.
 -/
@@ -39,11 +40,11 @@ local notation "H1" => w1H KB IB 1
 local notation "RT" => (bwv RTb)
 local notation "SL2" => (bwv (RRb + 64))
 
-/-- **The invocation at `SN` fails in the decoder**: the lookup succeeds at root CNode slot `0`, whose cap is `Null`. -/
-theorem s2_nullSend_invFail (a : WA) :
+/-- **The invocation at `SN` fails in the decoder**, for any `blk` / `call`: the lookup succeeds at root CNode slot `0`, whose cap is `Null`. -/
+theorem s2_nullSend_invFail (a : WA) {blk call : Bool} :
     cspace.lookup_slot bst SN (bL.curW SN) 0#u64 = ok (.Ok { slot := bwv RRb, bits_left := 0#u64 }) ∧
     obj.Slot.cap bst (bwv RRb) SN = ok .Null ∧
-    InvFail bst AR1 SN a true false := by
+    InvFail bst AR1 SN a blk call := by
   have cur : bL.curW SN = RT := curW2
   have lk : cspace.lookup_slot bst SN RT 0#u64 = ok (.Ok { slot := bwv RRb, bits_left := 0#u64 }) :=
     wit_lookupSlot (c0 := WitMsg.nullSend) (cptr := 0#u64) (by simp) (slot := bwv RRb) (by rw [bwv_val (by omega)]; simp)
@@ -83,11 +84,14 @@ theorem s2_nullSend_invFail (a : WA) :
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
 
-/-- **The entry run at `witSc c0`** for any message `c0` whose `Send` fails at every arch state (module docstring). -/
+/-- **The entry run at `witSc c0`** for any message `c0` whose `Send` / `NBSend` / `Call` fails at every arch state (module docstring). -/
 theorem s2c_invFail_run {c0 : WitMsg} (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : Wit2.WClock a (witSAc c0 wNow mt sl uw).machineState)
-    (hF : ∀ a1, InvFail bst AR1 (witSc c0 r wNow mt sl uw) a1 true false) :
-      syscall.syscall bst AR1 (witSc c0 r wNow mt sl uw) a fl4_abi.syscall.SysSend false ⦃ _ s' _ =>
+    {number : Std.I64} {blk call : Bool}
+    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true ∧ call = false) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false ∧ call = false) ∨
+      (number = fl4_abi.syscall.SysCall ∧ blk = true ∧ call = true))
+    (hF : ∀ a1, InvFail bst AR1 (witSc c0 r wNow mt sl uw) a1 blk call) :
+      syscall.syscall bst AR1 (witSc c0 r wNow mt sl uw) a number false ⦃ _ s' _ =>
         (S1aStepEnt bst (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ∧
           SchedAct bst s' ∧ CurRun bst s' ∧ RunVcpuInv bst (w1H KB IB 1).tcbs s') ∧
         ∃ Ac' Ub', Ub' ⊆ w1Ub ∧
@@ -104,7 +108,7 @@ theorem s2c_invFail_run {c0 : WitMsg} (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_
     (rr_capSlotW lay1 (i := 2) (by norm_num) sl2v)
   obtain ⟨a1, -, hp⟩ := s2_prefix (c0 := c0) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   have hCs : ∀ c ∈ bootCs 1, c.val < Fl4SpecA64.fl4A64Platform.numNodes := fun c hc => by rw [O.nodes]; exact hc
-  refine WP.spec_mono (syscall.syscall.invFail.entD Wit2.ar1_total a (blk := true) (call := false) (Or.inl ⟨rfl, rfl, rfl⟩) D Pz
+  refine WP.spec_mono (syscall.syscall.invFail.entD Wit2.ar1_total a (blk := blk) (call := call) hnum D Pz
     dp.user (fun _ => ⟨dp.act, dp.run, dp.cb.nb, dp.cb.nrp, dp.cb.nq, dp.cb.nr, dp.hcsc⟩) dp.cb.ni dp.nvm
     (fun t ht h => absurd (s2c_runVcpu_zero ht) h) (hp _ (hF a1)) hCs O.nodes) fun x h => ?_
   obtain ⟨_, s', _⟩ := x
@@ -128,7 +132,7 @@ theorem s2_nullSend_fail (O : Wit2.OpaqueWA) :
   obtain ⟨r, hr⟩ := wit_r_ex
   obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.nullSend wNow 0#u64 sl uw).machineState
   exact ⟨r, 0#u64, sl, uw, a, (s2_nullSend_invFail a).2.2,
-    s2c_invFail_run O hsl hr a ha fun a1 => (s2_nullSend_invFail a1).2.2⟩
+    s2c_invFail_run O hsl hr a ha (Or.inl ⟨rfl, rfl, rfl⟩) fun a1 => (s2_nullSend_invFail a1).2.2⟩
 
 /-- **The invocation at `WitMsg.fail` fails in the cap lookup**: cptr `8192` mismatches the root CNode's guard. -/
 theorem s2_lookupFail_invFail (a : WA) :
@@ -158,7 +162,7 @@ theorem s2_lookupFail_fail (O : Wit2.OpaqueWA) :
   obtain ⟨r, hr⟩ := wit_r_ex
   obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.fail wNow 0#u64 sl uw).machineState
   exact ⟨r, 0#u64, sl, uw, a, (s2_lookupFail_invFail a).1,
-    s2c_invFail_run O hsl hr a ha fun a1 => (s2_lookupFail_invFail a1).2⟩
+    s2c_invFail_run O hsl hr a ha (Or.inl ⟨rfl, rfl, rfl⟩) fun a1 => (s2_lookupFail_invFail a1).2⟩
 
 end
 
