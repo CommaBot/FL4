@@ -53,7 +53,8 @@ theorem NodePlaced.insertT {T : Set U64} {s : BS} {cpu t : U64} (h : NodePlaced 
 
 /-- **The quantities after step 3** (module docstring): the heap `H'` of the creation, the slot set `s1aRtSlots g.OS false 1 0 t 1` (no existential), `HvRt` at the retype's end state `q`, and the grown user-frame set. -/
 def tcbG (g : S1aG BS) (H' : Heap) (q : BS) (t : U64) : S1aG BS :=
-  { g with H := H', OS := s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64,
+  { g with
+    H := H', OS := s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64,
     Hr := HvRt bst (s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64) q, U := rtUserSet g.U t 1#u64 0#u64 1#u64 }
 
 /-- **`Step3Stmt` with the explicit form of `g'`** (module docstring). -/
@@ -194,7 +195,7 @@ theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Na
   have RG : RunCtx bst (insert t g.H.tcbs) c sc cn ib y :=
     Rg'.grow (Set.subset_insert _ _) np
   have hsub : (insert t g.H.tcbs) = H'.tcbs := htcbs.symm
-  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q, H', rfl⟩
+  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', rfl⟩
   · show RunCtx bst H'.tcbs c sc cn ib y
     rw [← hsub]; exact RG
   · have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV hook (cptr := cf.k) ⟨rfl, rfl⟩ rfl
