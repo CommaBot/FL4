@@ -8,6 +8,8 @@ P3 (aarch64, Wave 36 slot 3, for slot 1's main-line step 3): **four evaluations 
 * `sc_stsRestart`: `set_thread_state` of the root thread to `Restart` is the write of its `STATE` word.
 * `sc_capRestart`: after that write, root slot `53` still holds the Untyped cap.
 
+**Copied body** (approved exception): `sc_stsRestart` repeats, at the entry state, the local `have sts` of `ut_exitSc` (S1aActUtExitSc). Cleanup when that file is next changed or split: make `sts` a named lemma and have `sc_stsRestart` call it.
+
 Premises: none. No [S]/[J]/[W]/[V?]. New file only.
 -/
 
