@@ -36,7 +36,8 @@ theorem os_apart_tcb (hok : HeapOK H) (hsp : SlotPlaced H OS) {t w : U64} (ht : 
     have := h224 rfl
     omega
   · have d := hok.disj q k t .tcb hq ht e
-    simp only [HKind.bits] at d
+    have e12 : (HKind.tcb).bits = 12 := rfl
+    rw [e12] at d
     omega
 
 /-- **(S) A word of a heap SC object is in no `OS` slot.** -/
@@ -50,7 +51,8 @@ theorem os_apart_sc (hok : HeapOK H) (hsp : SlotPlaced H OS) {sc w : U64} {zz : 
     cases hq
     rcases hk with hk | ⟨z', hk⟩ <;> cases hk
   · have d := hok.disj q k sc _ hq hs e
-    simp only [HKind.bits] at d
+    have ez : (HKind.sc zz).bits = zz := rfl
+    rw [ez] at d
     omega
 
 /-- **(N) A word of the node region is in no `OS` slot** (no heap object meets the node region). -/
