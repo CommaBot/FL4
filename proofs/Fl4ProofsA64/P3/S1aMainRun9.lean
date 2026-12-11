@@ -51,21 +51,21 @@ theorem ep_align : untyped.align_up (wa (bwv UTb) 8192#u64) 4#u64 = ok EP := by
   simp only [bind_ok]
   rfl
 
-/-- **A word off the regions `MainOld` pins is no pinned word** (the root thread's three pinned words excepted by value). -/
+/-- **A word off the regions `MainOld` pins is no pinned word** (the root thread's five pinned words excepted by value). -/
 theorem notPinOld_of {p : MainP} {y : BS} {b : U64}
-    (hr : b.val ≠ p.r.val + 3440 ∧ b.val ≠ p.r.val + 3448 ∧ b.val ≠ p.r.val + 3520)
+    (hr : b.val ≠ p.r.val + 3440 ∧ b.val ≠ p.r.val + 3448 ∧ b.val ≠ p.r.val + 3520 ∧ b.val ≠ p.r.val + 3432 ∧ b.val ≠ p.r.val + 3368)
     (hsc : b.val < p.sc.val ∨ p.sc.val + 128 ≤ b.val) (hrsc : b.val < p.rsc.val ∨ p.rsc.val + 128 ≤ b.val)
     (hidl : b.val < p.idl.val ∨ p.idl.val + 4096 ≤ b.val) (hcn : b.val < p.cn.val ∨ p.cn.val + 2 ^ 18 ≤ b.val)
     (hnode : ∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ b)
     (hdt : b ≠ wa (bL.ksb y) layout.ks.DOMAIN_TIME) (hcd : b ≠ wa (bL.ksb y) layout.ks.CUR_DOMAIN) :
     ¬ MainPinOld p y b := by
   have nd : ∀ o : U64, o.val < 4288 → b ≠ bL.nodeA y o := fun o ho e => hnode o ho e.symm
-  rintro (⟨h1, h2, -⟩ | h | h | h | h | h | h | h | h | h | h | h | h)
+  rintro (⟨h1, h2, -⟩ | h | h | h | h | h | h | h | h | h | h | h | h | h | h)
   · omega
   · omega
   · exact hr.1 h
   · exact hr.2.1 h
-  · exact hr.2.2 h
+  · exact hr.2.2.1 h
   · omega
   · obtain ⟨k, hk, e⟩ := h
     have : k ≤ 1000 := by omega
@@ -76,6 +76,8 @@ theorem notPinOld_of {p : MainP} {y : BS} {b : U64}
   · exact hdt h
   · exact hcd h
   · exact nd _ (by simp [layout.node.IDLE_THREAD]) h
+  · exact hr.2.2.2.1 h
+  · exact hr.2.2.2.2 h
 
 /-- **The words entry 9 may write, as numbers** (the root thread's `STATE`, `FAULT_IP`, `DEBUG_PREV`; the idle TCB's; the new thread's window; the node words; root slots `53`, `1001`'s `PREV`, `1002`). -/
 def W9Num (b : U64) : Prop := W3Num TT b ∨ (RRb + 32064 ≤ b.val ∧ b.val < RRb + 32096)
@@ -220,14 +222,14 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     rcases hu' with ⟨q, hq, e⟩ | ⟨h1, h2⟩
     · have o := hbo q hq
       rw [e] at o
-      exact notPinOld_of ⟨by have := o.r; omega, by have := o.r; omega, by have := o.r; omega⟩ o.sc o.rsc o.idl o.cn o.node o.dt o.cd
+      exact notPinOld_of ⟨by have := o.r; omega, by have := o.r; omega, by have := o.r; omega, by have := o.r; omega, by have := o.r; omega⟩ o.sc o.rsc o.idl o.cn o.node o.dt o.cd
     · have g1 : (mainP8 sl y5).r.val + 256 ≤ b.val := h1
       have g2 : b.val < (mainP8 sl y5).r.val + 552 := h2
       have scR : (mainP8 sl y5).sc.val + 128 ≤ (mainP8 sl y5).r.val ∨ (mainP8 sl y5).r.val + 4096 ≤ (mainP8 sl y5).sc.val := M.dSc.scR
       have rscR : (mainP8 sl y5).rsc.val + 128 ≤ (mainP8 sl y5).r.val ∨ (mainP8 sl y5).r.val + 4096 ≤ (mainP8 sl y5).rsc.val := M.dRsc.scR
       have cnR : (mainP8 sl y5).cn.val + 2 ^ 18 ≤ (mainP8 sl y5).r.val ∨ (mainP8 sl y5).r.val + 4096 ≤ (mainP8 sl y5).cn.val := M.dRsc.cnR
       have idR : (mainP8 sl y5).idl.val + 4096 ≤ (mainP8 sl y5).r.val ∨ (mainP8 sl y5).r.val + 4096 ≤ (mainP8 sl y5).idl.val := ID0.ir
-      refine notPinOld_of ⟨by omega, by omega, by omega⟩ (by omega) (by omega) (by omega) (by omega)
+      refine notPinOld_of ⟨by omega, by omega, by omega, by omega, by omega⟩ (by omega) (by omega) (by omega) (by omega)
         (fun o ho e => by
           have h3 : (bL.nodeAt y8 (bL.cpu y8) o).val < (mainP8 sl y5).r.val ∨ (mainP8 sl y5).r.val + 4096 ≤ (bL.nodeAt y8 (bL.cpu y8) o).val :=
             M.dRsc.nR o ho

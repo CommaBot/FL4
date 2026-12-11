@@ -85,6 +85,10 @@ structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   rMcp : bL.mem y (wa p.r 3440#u64) = 255#u64
   rPrio : bL.mem y (prioA p.r) = 255#u64
   rAff : bL.mem y (affA p.r) = bL.cpu y
+  /-- the root thread's domain is the current one -/
+  rDom : bL.mem y (domA p.r) = p.dom
+  /-- the root thread has no bound notification -/
+  rBntfn : bL.mem y (wa p.r 3368#u64) = 0#u64
   -- the new SC
   scTcb : bL.mem y (scTcbA p.sc) = p.vScTcb
   scCore : bL.mem y (scCoreA p.sc) = bL.cpu y
@@ -105,6 +109,8 @@ structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   rscHead : bL.mem y (headA p.rsc) = p.hi
   rscTail : bL.mem y (tailA p.rsc) = p.ti
   rscPeriod : bL.mem y (periodA p.rsc) = 0#u64
+  /-- the root SC is not a sporadic server -/
+  rscSpor : bL.mem y (sporA p.rsc) = 0#u64
   rscRh : bL.mem y (rtA p.rsc p.hi) = p.hT ∧ bL.mem y (raA p.rsc p.hi) = p.hA
   rscRt : bL.mem y (rtA p.rsc p.ti) = p.tT ∧ bL.mem y (raA p.rsc p.ti) = p.tA
   -- the node and the kernel state
@@ -112,6 +118,8 @@ structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   curTime : bL.curTime y = p.now
   q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = p.vQ255
   idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
+  /-- nor is it the new SC (step 8 reads this) -/
+  idleScNew : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.sc
   /-- the idle thread of the current core (step 7's `switch_ok` reads it) -/
   idleW : bL.idleW y = p.idl
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime

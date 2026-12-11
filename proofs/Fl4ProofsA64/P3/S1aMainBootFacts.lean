@@ -4,7 +4,7 @@ import Fl4ProofsA64.P3.S1aMainWit
 P3 (aarch64, Wave 36 slot 5 for slots 2 and 4): **the boot facts main-line step 1's `Pre` needs and nobody gave, on the witness `w1`**.
 
 * **`slots01_w1`**: root CNode slot 1 holds `Thread (bwv RTb)` (the root thread's TCB cap), slot 0 is `Null` (`capOf nc 1`, `capOf nc 0`).
-* **`idleSc_w1`**: the core's `IDLE_SC` word is the idle SC (`ib + 4096`), which is not the root SC `bwv SCb`.
+* **`idleSc_w1`**: the core's `IDLE_SC` word is the idle SC (`ib + 4096`), which is not the root SC `bwv SCb`; **`idleScNew_w1`**: nor the new SC `bwv UTb`.
 * **The idle thread `bL.idleW S1 = bwv ib`**: `idl_val_w1` (its address), `idl_tcb_w1` (`TcbAddr`), `idl_rr_w1` (its 4 KiB lies below the root CNode, hence below the root thread, SC, UT region: `idl_off_w1`, `idl_sc_w1`, `idl_ut_w1`),
   `idl_node_w1` (the per-core node area is off the idle thread's 4 KiB), `idl_ks_w1` (any kernel-state block word is off it: the `DOMAIN_TIME` / `CUR_DOMAIN` words).
 These are the elementary inequalities of S2's `IdlDisj` / S4's `KsDisj` (assembled there).
@@ -95,6 +95,22 @@ theorem idleSc_w1 : bL.mem S1 (bL.nodeA S1 layout.node.IDLE_SC) ≠ bwv SCb := b
   have h1 := P.w0.ibw; have h2 := P.w0.nc0; have h3 := P.ibR
   have h4 : ib.val + (0#u64 : U64).val * 8192 + 4096 < 2 ^ 64 := by simp; omega
   rw [BootWit.wv h4, vSC] at hv
+  simp at hv
+  omega
+
+/-- The same word is not the new SC (at the bottom of the RAM untyped). -/
+theorem idleScNew_w1 : bL.mem S1 (bL.nodeA S1 layout.node.IDLE_SC) ≠ bwv UTb := by
+  have hn := w1_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) (K := layout.node.IDLE_SC)
+    (by have := P.w0.nc0; show 0 < nc; omega) (by simp [layout.node.IDLE_SC]) (by simp)
+  have hs := node_s (r := r) (now := now) (mt := mt) P.w0 (c := 0#u64) (zero_cs P.w0) (K := layout.node.IDLE_SC) (k := 32)
+    (by simp [layout.node.IDLE_SC]) (Or.inr rfl)
+  show bL.mem S1 (bL.nodeAt S1 0#u64 layout.node.IDLE_SC) ≠ _
+  rw [hn, hs]
+  intro h
+  have hv := congrArg UScalar.val h
+  have h1 := P.w0.ibw; have h2 := P.w0.nc0; have h3 := P.ibR
+  have h4 : ib.val + (0#u64 : U64).val * 8192 + 4096 < 2 ^ 64 := by simp; omega
+  rw [BootWit.wv h4, vUT] at hv
   simp at hv
   omega
 
