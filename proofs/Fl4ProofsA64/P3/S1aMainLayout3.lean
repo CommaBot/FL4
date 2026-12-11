@@ -24,21 +24,25 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-local notation "S1b" => w1S KB IB 1 0#u64 0#u64 0#u64 0#u64 (fun _ => 0#u64)
+section g
+variable {r now mt sl : U64} {uw : U64 → U64}
+include r now mt sl uw
+
+local notation "S1b" => w1S KB IB 1 r now mt sl uw
 
 theorem layout3_nodes {y : BS} (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64) {o : U64} (ho : o.val < 4288) :
     (bL.nodeAt y (bL.cpu y) o).val < RRb := by
   have e : bL.nodeAt y (bL.cpu y) o = bL.nodeAt S1b (bL.cpu S1b) o := by
     rw [hc, nodeAt_of_ksb (hk.trans ksb1.symm), cpu1]
   have v : (bL.nodeAt S1b (bL.cpu S1b) o).val = KBn + 223488 + (0#u64 : U64).val * 4288 + o.val :=
-    nodeAt_bv (r := 0#u64) (now := 0#u64) (mt := 0#u64) lay1.w0 (c := 0#u64) (by simp) ho
+    nodeAt_bv (r := r) (now := now) (mt := mt) lay1.w0 (c := 0#u64) (by simp) ho
   have := lay1.kbR
   rw [kbv] at this
   rw [e]
   simp at v
   omega
 
-theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb + 128 ≤ t.val)
+theorem layout3_boot_g {t : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb + 128 ≤ t.val)
     (hhi : t.val + 4096 ≤ UTb + 2 ^ 20) (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64) :
     MainDisj bst y (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).rsc (mainBootP t sl).cn ∧
     MainDisj bst y (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).sc (mainBootP t sl).cn ∧
@@ -88,8 +92,8 @@ theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb +
         (bwv (IB : U64).val).val + 4096 ≤ (bL.nodeAt y (bL.cpu y) o).val := fun o ho => by
     have e : bL.nodeAt y (bL.cpu y) o = bL.nodeAt S1b (bL.cpu S1b) o := by
       rw [hc, nodeAt_of_ksb hk', cpu1]
-    have h := idl_node_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1 o ho
-    rw [idle_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1] at h
+    have h := idl_node_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 o ho
+    rw [idle_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1] at h
     rw [e]
     exact h
   have I1 : IdlDisj bst y (bwv (IB : U64).val) (bwv RTb) t (bwv SCb) (bwv RRb) :=
@@ -110,13 +114,26 @@ theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb +
     have hv := kwv o (by omega)
     refine { kr := Or.inl (by rw [hv, vr]; omega), kt := Or.inl (by rw [hv]; omega),
              ki := ?_, kc := Or.inl (by rw [hv, vc]; omega) }
-    have h := idl_ks_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1
+    have h := idl_ks_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1
       (k := wa (bL.ksb y) o) (by rw [kbv, hv]; omega) (by rw [kbv, hv]; omega)
-    rw [idle_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1] at h
+    rw [idle_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1] at h
     exact h
   have dt : (layout.ks.DOMAIN_TIME).val = 16 := by simp [layout.ks.DOMAIN_TIME]
   have cd : (layout.ks.CUR_DOMAIN).val = 8 := by simp [layout.ks.CUR_DOMAIN]
   exact ⟨D1, D2, I1, I2, ks _ (by omega) (by omega), ks _ (by omega) (by omega)⟩
+
+end g
+
+/-- **The layout facts of `main_inv_3` that mention `t`** (module docstring). -/
+theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb + 128 ≤ t.val)
+    (hhi : t.val + 4096 ≤ UTb + 2 ^ 20) (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64) :
+    MainDisj bst y (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).rsc (mainBootP t sl).cn ∧
+    MainDisj bst y (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).sc (mainBootP t sl).cn ∧
+    IdlDisj bst y (mainBootP t sl).idl (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).rsc (mainBootP t sl).cn ∧
+    IdlDisj bst y (mainBootP t sl).idl (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).sc (mainBootP t sl).cn ∧
+    KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) (mainBootP t sl).idl (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).cn ∧
+    KsDisj (wa (bL.ksb y) layout.ks.CUR_DOMAIN) (mainBootP t sl).idl (mainBootP t sl).r (mainBootP t sl).t (mainBootP t sl).cn :=
+  layout3_boot_g (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := sl) (uw := fun _ => 0#u64) ht4 hlo hhi hk hc
 
 end
 
