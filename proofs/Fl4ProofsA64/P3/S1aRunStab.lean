@@ -146,7 +146,7 @@ theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 �
     rw [core.num.U64.wrapping_add_val_eq]
     simp [U64.size_def, U64.numBits, v1]
     omega
-  refine { toRunCtx0 := R0, ibv := ?_, ibcap := ?_ }
+  refine RunCtx.mk0 R0 ?_ ?_
   · obtain ⟨iv, h1, h2⟩ := R.ibv
     have h3512 : L.mem s' (wa c 3512#u64) = L.mem s (wa c 3512#u64) :=
       kp _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))) (by unfold Aligned; rw [tw_val c5 (by simp)]; simp; omega)
