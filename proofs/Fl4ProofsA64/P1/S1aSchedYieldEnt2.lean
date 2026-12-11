@@ -128,6 +128,21 @@ def QApp (st : machine.Store S) [L : LawfulStore st] (x : S) (Q : U64 → U64 �
   Function.update Q (L.mem x (affA (L.curW x))) (Function.update (Q (L.mem x (affA (L.curW x))))
     (L.mem x (prioA (L.curW x))) (Q (L.mem x (affA (L.curW x))) (L.mem x (prioA (L.curW x))) ++ [L.curW x]))
 
+/-- `ChooseSwitchW` at a state with the same kernel base and core is `ChooseSwitchW` at the other (`nodeAt` is the same). -/
+theorem ChooseSwitchW.ofKsb {s s' : S} {r t b : U64} (hk : L.ksb s' = L.ksb s) (hc : L.cpu s' = L.cpu s)
+    (h : ChooseSwitchW st s' r t b) : ChooseSwitchW st s r t b := by
+  rcases h with h | h | ⟨o, ho, hlt, h8, e⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr ⟨o, ho, hlt, h8, by rw [e, hc, nodeAt_of_ksb hk]⟩)
+
+/-- **The write set of the whole root `Yield` that switches** (`dispatch_syscall` + `finish`), a function of the entry state `x`, the queue contents `Q`
+(a universally quantified parameter, constrained by `SchedQueuesInv x Q R`; no existential), the old SC `osc` (head `hi`, tail `ti`) and the new thread `t`:
+`RB` (the append to the ready queue, `SCHED_ACTION`, `REPROGRAM`, the old SC's chg words), `schedule`'s words (`ChooseSwitchW`: the two threads' queue links, `t`'s `IN_QUEUES`, the core's node words),
+`activate_thread`'s two (`t`'s `NEXT_IP`, `STATE`). -/
+def YieldW (st : machine.Store S) [L : LawfulStore st] (x : S) (Q : U64 → U64 → List U64) (osc : obj.Sc) (hi ti t : U64) (b : U64) : Prop :=
+  (RB st x Q osc hi ti b ∨ ChooseSwitchW st x (L.curW x) t b) ∨ (b = core.num.U64.wrapping_add t 512#u64 ∨ b = stA t)
+
 end
 
 section sw
@@ -159,6 +174,7 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
     (hdtY : ¬ YChgW st x osc hi ti (core.num.U64.wrapping_add (L.ksb x) layout.ks.DOMAIN_TIME)) :
     (do let (s1, a1) ← syscall.dispatch_syscall st ar x a fl4_abi.syscall.SysYield
         syscall.finish st ar s1 a1) ⦃ s' _ =>
+      WritesIn st x s' (YieldW st x Q osc hi ti t) ∧
       L.curW s' = t ∧ L.mem s' (stA t) = sched.TS_RUNNING ∧
       L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem x (core.num.U64.wrapping_add t 528#u64) ∧
       SchedQueuesInv st T Cs Ω H s' (Function.update (QApp st x Q) (L.cpu x)
@@ -344,7 +360,8 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
     · exact n (Or.inl hb)
     · exact n (Or.inr (Or.inr (Or.inl hb)))
     · exact n (Or.inr (Or.inl hb))
-  refine (WP.spec_ok _).2 ⟨fcur, fst, ?_, by rw [c1] at finv; exact finv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine (WP.spec_ok _).2 ⟨?_, fcur, fst, ?_, by rw [c1] at finv; exact finv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact (hw1.trans (ew.mono fun b hb => ChooseSwitchW.ofKsb k1 c1 hb)).trans fw
   · rw [fe]; unfold activateWr
     have hne : (stA t).val ≠ (core.num.U64.wrapping_add t 512#u64).val := by
       rw [stA_eq, field_val hta (by simp), field_val hta (by simp)]; simp
