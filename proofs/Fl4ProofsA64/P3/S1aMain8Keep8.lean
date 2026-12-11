@@ -112,7 +112,7 @@ theorem pin8_ne_rsc8 {p : MainP} {z : BS} {b : U64} (G : Geo8 p z)
     omega
   rcases h with (hs | hn) | ⟨o, ho, e'⟩ | hr | hc
   · have := hs.1; have := hs.2.1; omega
-  · rcases hn with ⟨-, -, n⟩ | e' | e' | e' | e' | ⟨k, hk, e'⟩ | e' | e' | e' | e' | e' | e'
+  · rcases hn with ⟨-, -, n⟩ | e' | e' | e' | e' | ⟨k, hk, e'⟩ | e' | e' | e' | e' | e' | e' | e' | e'
     · exact n e
     · omega
     · omega
@@ -126,6 +126,8 @@ theorem pin8_ne_rsc8 {p : MainP} {z : BS} {b : U64} (G : Geo8 p z)
     · exact kk _ (by simp [layout.ks.DOMAIN_TIME]) e'
     · exact kk _ (by simp [layout.ks.CUR_DOMAIN]) e'
     · exact node _ (by simp [layout.node.IDLE_THREAD]) e'
+    · omega
+    · omega
   · unfold TOff8 at ho; omega
   · rcases hr with e' | e' <;> omega
   · rcases hc with ⟨o, ho, e'⟩ | e' | e' | e'

@@ -83,7 +83,7 @@ theorem pin8_cases {p : MainP} {y : BS} (G : Geo8 p y) {b : U64} (h : Pin8 p y b
     omega
   rcases h with (hs | hn) | ht | hr | hc
   · exact Or.inr (Or.inr (Or.inr (scFar p.sc N hs.1 hs.2.1)))
-  · rcases hn with ⟨lo, hi, -⟩ | e | e | e | e | ⟨k, hk, e⟩ | e | e | e | e | e | e
+  · rcases hn with ⟨lo, hi, -⟩ | e | e | e | e | ⟨k, hk, e⟩ | e | e | e | e | e | e | e | e
     · exact Or.inr (Or.inr (Or.inr (scFar p.rsc M lo hi)))
     · exact Or.inl ⟨3440, by simp [ROff8], e⟩
     · exact Or.inl ⟨3448, by simp [ROff8], e⟩
@@ -106,6 +106,8 @@ theorem pin8_cases {p : MainP} {y : BS} (G : Geo8 p y) {b : U64} (h : Pin8 p y b
     · exact Or.inr (Or.inr (Or.inr (ksFar _ (by simp [layout.ks.DOMAIN_TIME]) e G.ksDT)))
     · exact Or.inr (Or.inr (Or.inr (ksFar _ (by simp [layout.ks.CUR_DOMAIN]) e G.ksCD)))
     · exact Or.inr (Or.inr (Or.inl ⟨_, Or.inr (Or.inr (Or.inr rfl)), e⟩))
+    · exact Or.inl ⟨3432, by simp [ROff8], e⟩
+    · exact Or.inl ⟨3368, by simp [ROff8], e⟩
   · exact Or.inr (Or.inl ht)
   · rcases hr with e | e
     · exact Or.inl ⟨3432, by simp [ROff8], e⟩
