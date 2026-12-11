@@ -94,7 +94,8 @@ abbrev MainPinNoSc (p : MainP) (y : BS) (b : U64) : Prop :=
   (∃ k : Nat, (k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 1000) ∧
     (b.val = p.cn.val + 32 * k ∨ b.val = p.cn.val + 32 * k + 8)) ∨
   b = bL.nodeA y layout.node.CONSUMED ∨ b = bL.nodeA y layout.node.CUR_TIME ∨ b = bL.nodeA y layout.node.IDLE_SC ∨
-  b = wa (bL.ksb y) layout.ks.DOMAIN_TIME ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN
+  b = wa (bL.ksb y) layout.ks.DOMAIN_TIME ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN ∨
+  b = bL.nodeA y layout.node.IDLE_THREAD
 
 /-- **The pinned words of `MainOld`**: `MainPinSc` and `MainPinNoSc`. -/
 abbrev MainPinOld (p : MainP) (y : BS) (b : U64) : Prop := MainPinSc p b ∨ MainPinNoSc p y b
@@ -205,6 +206,11 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))
+  have itK : bL.idleW y' = bL.idleW y := by
+    show bL.mem y' (bL.nodeA y' layout.node.IDLE_THREAD) = bL.mem y (bL.nodeA y layout.node.IDLE_THREAD)
+    rw [hnA]
+    exact kp _ (al _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]))
+      (by unfold MainPinOld MainPinSc MainPinNoSc; simp)
   have dtK : bL.mem y' (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) :=
     kp _ alDT (by unfold MainPinOld MainPinSc MainPinNoSc; simp)
   have cdK : bL.mem y' (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) :=
@@ -247,7 +253,7 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
       scR0 := ?_, scR1 := ?_,
       rscMax := ?_, rscMax0 := inv.rscMax0, rscMx2 := inv.rscMx2, rscHi2 := inv.rscHi2, rscTi2 := inv.rscTi2,
       rscHead := ?_, rscTail := ?_, rscPeriod := ?_, rscRh := ?_, rscRt := ?_,
-      consumed := ?_, curTime := ?_, q255 := c.q255, idleSc := ?_, domTime := ?_, domTime0 := inv.domTime0,
+      consumed := ?_, curTime := ?_, q255 := c.q255, idleSc := ?_, idleW := itK.trans inv.idleW, domTime := ?_, domTime0 := inv.domTime0,
       curDom := ?_, rscIn := hH _ inv.rscIn, scIn := hH _ inv.scIn, idlMcp := ?_,
       dScs := inv.dScs, scAl := inv.scAl, rscAl := inv.rscAl, sc0 := inv.sc0, rsc0 := inv.rsc0,
       cnAl := inv.cnAl, cn0 := inv.cn0, ksbAl := ?_ }

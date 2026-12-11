@@ -315,7 +315,7 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have kw := wr6_keep_words (T := g1.H.tcbs) (y := y) (s := x) (z := z) (rl := rl6 ip sp) R.inT m.tIn hr M.tt M.trne hrl
     (sqx.nodes _ sqx.cur) wU wz
   refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_,
-    wr6_keep_omega sqx R.inT m.tIn hrl wU wz, kw.1, kw.2, ?_⟩
+    wr6_keep_omega sqx R.inT m.tIn hrl wU wz, kw.1, kw.2, ?_⟩ -- audit:anon-ok
   · refine z6.trans ?_
     have h := hcons
     unfold LawfulStore.nodeA at h

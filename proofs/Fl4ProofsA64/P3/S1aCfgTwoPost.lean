@@ -28,7 +28,8 @@ local notation "SL1000" => (bwv (RRb + 32 * 1000))
 local notation "SL53" => (bwv (RRb + 32 * 53))
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **The whole conclusion of `cfg_two_step`**, verbatim (module docstring). -/
+/-- **The whole conclusion of `cfg_two_step`**, verbatim (module docstring). It ends with the full run context at the exit
+(出口处的完整运行上下文): `RunCtx` of the root thread at `y2`; read `STATE`, `REPROGRAM` and the like from it. -/
 def CfgTwoPost (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (n : U64) (a : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64)
     (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS) (a' a1 a2 : WA) (y2 : BS) (a4 : WA) : Prop :=
   nt.val = 5 ∧ us.val = 7 ∧ aligned = bwv UTb ∧ win.val = 1 ∧
@@ -69,7 +70,8 @@ def CfgTwoPost (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (n : U
   -- the two write sets (step 1 and step 2), for carrying boot words to `y2`
   WritesIn bst (witSuN 5#u64 7#u64 r wNow mt sl uw) s' (ScW (witSuN 5#u64 7#u64 r wNow mt sl uw)) ∧
   WritesIn bst (rcPre (cfgS4 20#u64 s') RT) y2 (fun b => (¬ Outside b (bwv UTb) 7 ∨ b = stA RT) ∨
-  SchedResW (rcPre (cfgS4 20#u64 s') RT) b)
+  SchedResW (rcPre (cfgS4 20#u64 s') RT) b) ∧
+  RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2
 
 set_option maxHeartbeats 4000000 in
 /-- **Closed** (module docstring). -/

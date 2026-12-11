@@ -19,50 +19,6 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
-
-/-- `RcFoot c s` words by value, with the node word's offset (copy of `RcFoot.val`; the offset is none of `DEBUG_TCBS`). -/
-theorem rcFoot_val' {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st c s b) :
-    (∃ K : Nat, b.val = c.val + K ∧ (K = 0 ∨ K = 8 ∨ K = 64 ∨ K = 72 ∨ K = 3328 ∨ K = 3456 ∨ K = 3464 ∨ K = 3472 ∨
-      K = 3512 ∨ K = 3592)) ∨
-    ∃ o : U64, o.val < 4288 ∧ o ≠ layout.node.DEBUG_TCBS ∧ b = L.nodeAt s (L.cpu s) o := by
-  have f := hc.fits
-  have s0 : (slotIdx c 0#u64).val = c.val := by
-    have := slotIdx_val (t := c) (i := 0#u64) f (by simp); simpa using this
-  have s2 : (slotIdx c 2#u64).val = c.val + 64 := by
-    have := slotIdx_val (t := c) (i := 2#u64) f (by simp); simpa using this
-  have w : ∀ k : U64, k.val < 4096 → (wa c k).val = c.val + k.val := fun k hk => waV (by omega)
-  have w8 : ∀ y : U64, y.val + 8 < 2 ^ 64 → (wa y 8#u64).val = y.val + 8 := fun y hy => waV (by simpa using hy)
-  have vst := vStA hc
-  have vin := inqA_val hc
-  have vsc : (scA c).val = c.val + 3464 := by unfold scA; rw [w _ (by simp)]; simp
-  have vy : (yieldA c).val = c.val + 3472 := by
-    show (wa c 3472#u64).val = _; rw [w _ (by simp)]; simp
-  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
-  · left; exact ⟨0, by rw [h, s0]; simp, Or.inl rfl⟩
-  · left; refine ⟨8, ?_, by simp⟩; rw [h, w8 _ (by omega), s0]
-  · left; exact ⟨64, by rw [h, s2], by simp⟩
-  · left; refine ⟨72, ?_, by simp⟩; rw [h, w8 _ (by omega), s2]
-  · left; exact ⟨3328, by rw [h, vst], by simp⟩
-  · left; refine ⟨3456, ?_, by simp⟩; rw [h, w _ (by simp)]; simp
-  · left; exact ⟨3464, by rw [h, vsc], by simp⟩
-  · left; exact ⟨3472, by rw [h, vy], by simp⟩
-  · left; refine ⟨3512, ?_, by simp⟩; rw [h, w _ (by simp)]; simp
-  · left; exact ⟨3592, by rw [h, vin], by simp⟩
-  all_goals
-    right
-    first
-    | exact ⟨layout.node.CUR_THREAD, by simp [layout.node.CUR_THREAD], by simp [layout.node.CUR_THREAD, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.IDLE_THREAD, by simp [layout.node.IDLE_THREAD], by simp [layout.node.IDLE_THREAD, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.SCHED_ACTION, by simp [layout.node.SCHED_ACTION], by simp [layout.node.SCHED_ACTION, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.CUR_SC, by simp [layout.node.CUR_SC], by simp [layout.node.CUR_SC, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.REPROGRAM, by simp [layout.node.REPROGRAM], by simp [layout.node.REPROGRAM, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.TIMER_MIN, by simp [layout.node.TIMER_MIN], by simp [layout.node.TIMER_MIN, layout.node.DEBUG_TCBS], h⟩
-    | exact ⟨layout.node.RELEASE_HEAD, by simp [layout.node.RELEASE_HEAD], by simp [layout.node.RELEASE_HEAD, layout.node.DEBUG_TCBS], h⟩
-
-end
-
 /-- **C1: the Retype's footprint avoids the words the run reads** (module docstring). -/
 theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} {cf : Tcb3Cfg} (G : TcbGeom s H c sc cn t nx) :
     ∀ b, RFw' bst H (bL.wr s (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn cf) nx t 12#u64 (djA cn cf.d) 1 b →

@@ -112,6 +112,8 @@ structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   curTime : bL.curTime y = p.now
   q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = p.vQ255
   idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
+  /-- the idle thread of the current core (step 7's `switch_ok` reads it) -/
+  idleW : bL.idleW y = p.idl
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
   domTime0 : p.dtime ≠ 0#u64
   curDom : bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = p.dom
