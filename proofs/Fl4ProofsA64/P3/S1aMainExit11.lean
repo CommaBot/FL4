@@ -53,7 +53,7 @@ theorem main_run_11_exit {r mt sl : U64} {uw : U64 → U64} (O : OpaqueWA) (OU :
   refine ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5, z, y, y8,
     g9, y9, a9, y10, z11, P9, P10, P11, ?_⟩
   -- the heap shape: from step 3's record and the endpoint creation
-  obtain ⟨P8, -, -, -, -, -, -, hEp, hnone, same, -, -, -, -, -, -, -, -, -, -, -, ⟨q9, a1', ad, -, -, hg9⟩⟩ := P9
+  obtain ⟨P8, -, -, -, -, -, -, hEp, hnone, same, -, -, -, -, -, -, -, -, -, -, -, ⟨q9, a1', ad, -, -, hg9⟩, -, -⟩ := P9
   obtain ⟨P7, -, -, -, -, -, -, -, -⟩ := P8
   obtain ⟨Pold, S3, -⟩ := P7.1.1.1.1
   have hg : g3 = tcbG g' H3 q3 TT := S3.2.2.2

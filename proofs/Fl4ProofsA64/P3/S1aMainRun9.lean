@@ -115,7 +115,19 @@ def MainRun9Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
     untyped.decode bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc (bwv RRb) epCf)
       (.Untyped (bwv UTb) epCf.sb 8192#u64 false) (bwv IPb) (rcExtra (tcbExt (bwv RRb) epCf)) = ok (core.result.Result.Ok (), q9, ad) ∧
     g9 = { g3 with H := Function.update g3.H EP (some .ep), OS := s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64,
-                   Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 })
+                   Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 }) ∧
+  -- the source Untyped's new free index and CDT successor (the Endpoint's slot)
+  capA bst y9 (mainSlot (bwv RRb) 53#u64) = .Untyped (bwv UTb) 20#u64 8208#u64 false ∧
+  nxA bst y9 (mainSlot (bwv RRb) 53#u64) = mainSlot (bwv RRb) 1002#u64
+
+/-- An Endpoint is `2^4` bytes. -/
+theorem ep_retype_size : untyped.retype_size 2#u64 0#u64 = ok (core.result.Result.Ok 4#u64) := by
+  unfold untyped.retype_size
+  rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 2#u64 0#u64 (by norm_num), bind_ok]
+  dsimp only
+  rw [if_neg (by simp)]
+  simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
+    fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA]
 
 set_option maxHeartbeats 2000000 in
 /-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
@@ -385,7 +397,7 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     ep_retype E2 R4 (by rw [vRR]; norm_num) Msg Tgt clk hhd hraS hbud KT SC3 Gm rfl rfl
   have run9 := S1aRunG.next run8 ni hW w hP2 u uv step
   have exit9 := S1aStepG.exit Wit2.ar1_total E2 step
-  obtain ⟨capY, ehead, etail, eal, eout, -, tcbKeep, -, same, hg9⟩ := hrest
+  obtain ⟨capY, ehead, etail, eal, eout, -, tcbKeep, ⟨nfi', hnfi, capS⟩, same, hg9⟩ := hrest
   have djd : djA (bwv RRb) epCf.d 0 = bwv (RRb + 32 * 1002) := by
     have z : wa epCf.d (⟨BitVec.ofNat 64 0⟩ : U64) = epCf.d := by
       apply UScalar.eq_of_val_eq
@@ -662,7 +674,61 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
       · rw [Function.update_apply, if_pos hx, hx]; exact hEp
       · rw [Function.update_apply, if_neg hx]; exact same x hx
     exact ⟨q9, a1, ad, hb, hd, eH ▸ e9⟩
-  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001, hg9'⟩
+  have src53 : capA bst y9 (mainSlot (bwv RRb) 53#u64) = .Untyped (bwv UTb) 20#u64 8208#u64 false := by
+    have e : nfi' = 8208#u64 := by
+      apply UScalar.eq_of_val_eq
+      rw [hnfi, vE, bwv_val (n := UTb) (by norm_num), show (8208#u64 : U64).val = 8208 by simp]
+    exact e ▸ capS
+  have nx9 : nxA bst y9 (mainSlot (bwv RRb) 53#u64) = mainSlot (bwv RRb) 1002#u64 := by
+    -- the same entry through `rt_step`, which names the decode's end `q` and the tail `q → y9`
+    have hwk : ¬ WKA 2#u64 := by unfold WKA; simp
+    have hcn : (bwv RRb).val + 32 * 8192 ≤ 2 ^ 64 := by rw [vRR]; norm_num
+    have nv : (2#u64 : U64) ≠ fl4_abi.consts.object.ArmVcpu := by simp [fl4_abi.consts.object.ArmVcpu]
+    have ns : (2#u64 : U64) ≠ fl4_abi.consts.object.ArmStage2VSpace := by simp [fl4_abi.consts.object.ArmStage2VSpace]
+    obtain ⟨y', q', a'', H'', Ac1, Ub1, Ac', lo, hi', -, esys', -, -, -, E9, tail, -, a1', ad', -, hdec⟩ :=
+      rt_step E2 R4 hcn Msg Tgt nv ns ep_retype_size (by simp) hwk clk hhd hraS hbud KT SC3 Gm.toRtGeom rfl rfl
+        (fun _ => RtEN.fam (Or.inl (by simp)))
+    have ey : y' = y9 := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (esys'.symm.trans esys))).2).1
+    obtain ⟨s2, q'', a3, hst, hrt, hdec', hargs⟩ :=
+      untyped.decode.rtOk Wit2.ar1_total a1' R4 hcn (by rw [vRR]; norm_num) Msg Tgt nv ns ep_retype_size (by simp)
+    have eq' : q'' = q' := by
+      have h := ok_inj_ff (hdec'.symm.trans hdec)
+      simp only [Prod.mk.injEq] at h
+      exact h.2.1
+    have R1' : RunCtx bst g3.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (rcPre (usrS4 RT y8 epBl epRl) RT) := R4.wrFip _
+    have hnx := untyped.retype.nxSrc Wit2.ar1_total E9.rt.pre E9.rt.place E9.rt.sys E9.rt.source
+      (by rw [R1'.cur]; exact hst) hargs hrt (by simp)
+    rw [eq', djd] at hnx
+    have es : tcbSrc (bwv RRb) epCf = mainSlot (bwv RRb) 53#u64 := rfl
+    rw [es] at hnx
+    have vw : (wa (mainSlot (bwv RRb) 53#u64) 24#u64).val = RRb + 32 * 53 + 24 := by
+      have v : (mainSlot (bwv RRb) 53#u64).val = RRb + 32 * 53 := by
+        rw [sl_eq 53#u64 (by simp), bwv_val (by simp)] <;> simp
+      rw [waL _ _ 24 (by simp) (by rw [v]; norm_num), v]
+    have al : Aligned (wa (mainSlot (bwv RRb) 53#u64) 24#u64) := by unfold Aligned; rw [vw]
+    have k := tail.2.2 _ al (by
+      rintro (e | e)
+      · have h := congrArg UScalar.val e
+        rw [vw, vStA hT, vRT] at h
+        omega
+      · have node : ∀ o : U64, o.val < 4288 → wa (mainSlot (bwv RRb) 53#u64) 24#u64 ≠
+            bL.nodeAt (rcPre (usrS4 RT y8 epBl epRl) RT) (bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT)) o := fun o ho h => by
+          have v := nodeAt_val R1'.placed ho
+          have c0 : bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT) = 0#u64 := wU.2.1.trans hcx
+          have nb : bL.nodeBase (rcPre (usrS4 RT y8 epBl epRl) RT) 0#u64 = KBn + 223488 := by
+            unfold LawfulStore.nodeBase
+            rw [show bL.ksb (rcPre (usrS4 RT y8 epBl epRl) RT) = KB from wU.1.trans hkx]
+            simp
+          rw [← h, c0, nb, vw] at v
+          omega
+        unfold SchedResW at e
+        rcases e with e | e | e | e | e <;>
+          exact node _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+            layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e)
+    rw [ey] at k
+    unfold nxA at hnx ⊢
+    rw [k]; exact hnx
+  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001, hg9', src53, nx9⟩
 
 end
 

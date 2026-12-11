@@ -42,6 +42,9 @@ structure Main10 (H : Heap) (p : MainP) (e : U64) (y : BS) : Prop where
   /-- root slot 1001: the second thread's cap; root slot 1002: the endpoint's cap -/
   slNew : capA bst y (mainSlot p.cn 1001#u64) = .Thread p.t
   slEp : capA bst y (mainSlot p.cn 1002#u64) = .Endpoint e 0#u64 true true true true
+  /-- root slot 53: the Untyped after step 9's retype, and its CDT successor (the endpoint's slot) -/
+  slSrc : capA bst y (mainSlot p.cn 53#u64) = .Untyped (bwv UTb) 20#u64 8208#u64 false
+  nxSrc : nxA bst y (mainSlot p.cn 53#u64) = mainSlot p.cn 1002#u64
   /-- the endpoint's place: the main-line address, off every TCB window; its head and tail words are outside the heap's words -/
   eAt : e = bwv (UTb + 8192)
   ep : EpPlaced H.tcbs e

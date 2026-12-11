@@ -158,7 +158,7 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
       MainRun10Post r mt sl uw Re bits a Pp g9 (mainP10 sl y5) EP y9 y10 := by
   have M : Main8 g3.H (mainP8 sl y5) y8 := P.2.2.2.2.2.2.2.2
   obtain ⟨g9, y9, a9, P9⟩ := main_run_9_step P hsl ha
-  obtain ⟨-, run9, exit9, -, -, R9, hSP, hEP, hEPn, other, old9, keep, ttw, slEp, hhd9, hts9, -, epOut, k9, c9, slNew9, -⟩ := id P9
+  obtain ⟨-, run9, exit9, -, -, R9, hSP, hEP, hEPn, other, old9, keep, ttw, slEp, hhd9, hts9, -, epOut, k9, c9, slNew9, -, src9, nx9⟩ := id P9
   have htc : g9.H.tcbs = g3.H.tcbs := by
     ext u
     show g9.H u = some .tcb ↔ g3.H u = some .tcb
@@ -615,6 +615,13 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
         scTcb := scz.trans oldx.scTcb, q255 := hq10 }
   have ky : bL.ksb y10 = bL.ksb y8 := kz.trans (kx.trans M.ksb.symm)
   have cy : bL.cpu y10 = bL.cpu y8 := cz.trans (cx.trans M.cpu0.symm)
+  have slSrcy : capA bst y10 (mainSlot (bwv RRb) 53#u64) = .Untyped (bwv UTb) 20#u64 8208#u64 false := by
+    rw [slotv 53#u64 (by simp), capy _ (by simp), capx _ (by simp), ← slotv 53#u64 (by simp)]; exact src9
+  have nxSrcy : nxA bst y10 (mainSlot (bwv RRb) 53#u64) = mainSlot (bwv RRb) 1002#u64 := by
+    have e : bL.mem x (wa (mainSlot (bwv RRb) 53#u64) 24#u64) = bL.mem y9 (wa (mainSlot (bwv RRb) 53#u64) 24#u64) := by
+      rw [slotv 53#u64 (by simp)]; exact cnx _ (by simp) 24#u64 (by simp) (by simp)
+    unfold nxA at nx9 ⊢
+    rw [nx 53#u64 (by simp), e]; exact nx9
   have main10 : Main10 g9.H (mainP10 sl y5) EP y10 :=
     { old := old10, run := R10, wait := wt
       tPrio := (ttz 3448#u64 (by simp) (by simp) (by simp) _ htT).trans xpt
@@ -626,7 +633,7 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
       tNoBuf := nullz
       rSc := (ttz 3464#u64 (by simp) (by simp) (by simp) _ hrT).trans xrsc
       rDom := old10.rDom
-      slNew := slNewy, slEp := slEpy, eAt := rfl, ep := hE, eOut := heO
+      slNew := slNewy, slEp := slEpy, slSrc := slSrcy, nxSrc := nxSrcy, eAt := rfl, ep := hE, eOut := heO
       ksb := kz.trans kx, cpu0 := cz.trans cx, rIn := hrT, tIn := htT, tcbs := htc ▸ M.tcbs
       dRsc := M.dRsc.node_congr ky cy, dSc := M.dSc.node_congr ky cy
       ksDT := by rw [ky]; exact M.ksDT
