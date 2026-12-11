@@ -79,9 +79,9 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
   have vs : (tcbSrc cn).val = cn.val + 1696 := by
     unfold tcbSrc; rw [waV (by rw [m53]; omega), m53]
   have vs8 : (wa (tcbSrc cn) 8#u64).val = cn.val + 1704 := by
-    rw [waV (by simp; omega), vs]; simp
+    rw [waV (by rw [vs]; simp; omega), vs]; simp
   have vs24 : (wa (tcbSrc cn) 24#u64).val = cn.val + 1720 := by
-    rw [waV (by simp; omega), vs]; simp
+    rw [waV (by rw [vs]; simp; omega), vs]; simp
   have hd0 : djA cn 1001#u64 0 = slotIdx cn 1001#u64 := by
     unfold djA; congr 1
   have vd : (slotIdx cn 1001#u64).val = cn.val + 32032 := by
@@ -151,9 +151,7 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
     have hnw : b = bL.nodeAt s (bL.cpu s) layout.node.DEBUG_TCBS := by
       rw [h]
       unfold nwA
-      rw [LawfulStore.cpu_wr, G.cpu0]
-      rw [nodeAt_of_ksb (LawfulStore.ksb_wr ..)]
-      rw [← G.cpu0]
+      rw [nodeAt_of_ksb (LawfulStore.ksb_wr ..), G.cpu0]
     refine ⟨fun hF => ?_, fun e => ?_, fun e => ?_⟩
     · rcases rcFoot_val' hc hF with ⟨K, hK, hl⟩ | ⟨o, ho, hne, hb⟩
       · have := G.nc _ dbg_lt; rw [← hnw] at this; omega
