@@ -43,7 +43,7 @@ theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array
   have nzw : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → ¬ TcbInitK K.val → bL.mem y (wa p.t K) = 0#u64 :=
     fun K h1 h2 h3 => nz.word h1 h2 h3
   exact
-    { slNew := by simpa [mainSlot, tcbDst] using post.cap
+    { slNew := by have h : tcbDst p.cn mainCf = mainSlot p.cn 1001#u64 := rfl; rw [← h]; exact post.cap
       tSlot0 := by
         have := nz.slot ht (i := 0#u64) (by simp)
         rw [hS0a, hS0b]; exact this
