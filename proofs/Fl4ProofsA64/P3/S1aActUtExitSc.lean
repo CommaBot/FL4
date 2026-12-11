@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.S1aActUtScRun
 import Fl4ProofsA64.P3.S1aActUtEp3
+import Fl4ProofsA64.P3.S1aCfgSts
 
 /-!
 P3 (aarch64, Wave 36 slot 1): **the Scheduling Context Retype through the whole `syscall`, to its exit state** (`ut_exitSc`).
@@ -42,6 +43,12 @@ theorem ut_nodeZeroSc {r mt sl : U64} {uw : U64 → U64} (K : U64) (k : Nat) (hk
     (c := 0#u64) (o := K) (by simp) (by omega) (fun _ => by omega)
   rw [show bL.cpu (witSuN 5#u64 7#u64 r wNow mt sl uw) = 0#u64 from cpu2, nodeAt21]
   exact h2.trans h1
+
+/-- The root SchedContext's address is not null. -/
+theorem ut_scb_ne0 : (bwv SCb) ≠ 0#u64 := fun e => by
+  have := congrArg UScalar.val e
+  rw [vSC] at this
+  simp at this
 
 set_option maxHeartbeats 32000000 in
 /-- **Closed** (success path): the Scheduling Context Retype syscall's exit state at the witness (module docstring). -/
@@ -216,32 +223,11 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   have sts : ∀ (z : BS) (v : U64), (v = sched.TS_RUNNING ∨ v = sched.TS_RESTART) → bL.ksb z = bL.ksb s →
       bL.cpu z = bL.cpu s → bL.curW z = RT → bL.actionW z = 0#u64 → bL.mem z (wa RT 3464#u64) = bwv SCb →
       bL.mem z (maxA (bwv SCb)) ≠ 0#u64 → Aligned (maxA (bwv SCb)) → maxA (bwv SCb) ≠ stA RT →
-      bL.mem z (wa RT 3592#u64) = 0#u64 → sched.set_thread_state bst z RT v = ok (bL.wr z (stA RT) v) := by
-    intro z v hv kz cz cu ac hsc hmax amax nmax hinq
-    have nodes : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
-        bL.mem (bL.wr z (stA RT) v) (bL.nodeAt (bL.wr z (stA RT) v) (bL.cpu (bL.wr z (stA RT) v)) o) =
-          bL.mem z (bL.nodeAt z (bL.cpu z) o) := fun o h1 h2 => by
-      have e1 : bL.nodeAt (bL.wr z (stA RT) v) (bL.cpu (bL.wr z (stA RT) v)) o = bL.nodeAt z (bL.cpu z) o := by
-        rw [show bL.cpu (bL.wr z (stA RT) v) = bL.cpu z by simp]
-        exact nodeAt_of_ksb (by simp) _ _
-      have e2 : bL.nodeAt z (bL.cpu z) o = bL.nodeAt s (bL.cpu s) o := by rw [cz]; exact nodeAt_of_ksb kz _ _
-      rw [e1, e2]
-      refine LawfulStore.mem_wr_off aS (nodeAt_aligned np h1 h2) (fun e => ?_)
-      rw [stA_eq] at e
-      exact node_ne_field np h1 hcT ht (by simp) e
-    have fld : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 →
-        bL.mem (bL.wr z (stA RT) v) (wa RT K) = bL.mem z (wa RT K) := fun K k2 k3 k4 =>
-      LawfulStore.mem_wr_off aS (field_aligned ht k2 k3) (stv K k2 k3 k4)
-    refine sched.set_thread_state.curRun (c := bwv SCb) ?_ ?_ hv (LawfulStore.mem_wr_on aS) ?_ ?_ ?_ ?_
-    · exact (nodes layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans cu
-    · exact (nodes layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).trans ac
-    · exact (fld 3464#u64 (by simp) (by simp) (by simp)).trans hsc
-    · intro e
-      have := congrArg UScalar.val e
-      rw [vSC] at this
-      simp at this
-    · exact (LawfulStore.mem_wr_off aS amax nmax).trans_ne hmax
-    · rw [inqA, fld 3592#u64 (by simp) (by simp) (by simp), hinq]; simp
+      bL.mem z (wa RT 3592#u64) = 0#u64 → sched.set_thread_state bst z RT v = ok (bL.wr z (stA RT) v) := fun z v hv kz cz cu ac hsc hmax amax nmax hinq =>
+    by
+      obtain ⟨r1, e1, h1⟩ := spec_ex_rr (sts_cur (st := bst) (s := z) (c := bwv RTb) (sc := bwv SCb) (by rw [cz]; exact np.ksb kz)
+        hcT ht cu ac hsc hinq ut_scb_ne0 hmax nmax amax hv)
+      rw [e1, h1]
   have scEq : bL.mem s (scA (bL.curW s)) = bL.cscW s := by rw [cur, csc0, scA]; exact sc0
   have hAc0 := (cur_ac D0.ch.blk.2.1 q0.curT act0 (fun _ => scEq.symm)).2
   have F0 := SwOK.of_bxi (R := fun _ => True) (W := fun _ => True) (BlkOK.bxi D0.ch.blk) hAc0 scEq (ut_io s _ _)
