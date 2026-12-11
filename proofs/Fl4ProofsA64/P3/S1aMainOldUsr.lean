@@ -37,8 +37,10 @@ theorem MainOld.usr {H : Heap} {T : Set U64} {p : MainP} {y : BS} {bl rl : List 
       unfold scTcbA layout.sc.TCB; exact waL _ _ 24 (by simp) (by omega)
     show (scTcbA p.sc).val % 8 = 0
     omega
+  have h255 : (255#u64).val = 255 := by simp
+  have rq := rqOff_val (p := 255#u64) (by omega)
   have alQ : Aligned (bL.nodeA y (rqOff 255#u64)) :=
-    nodeAt_aligned hN (by rw [rqOff_val (by simp)]; omega) (by rw [rqOff_val (by simp)]; omega)
+    nodeAt_aligned hN (by rw [rq]; omega) (by rw [rq]; omega)
   have ch : ∀ b : U64, Aligned b → ¬ UsrAW bl rl p.r b → bL.mem (rcPre (usrS4 p.r y bl rl) p.r) b = bL.mem y b :=
     fun b ab h => w.2.2 b ab h
   have hc : bL.cpu (rcPre (usrS4 p.r y bl rl) p.r) = bL.cpu y := w.2.1
