@@ -102,7 +102,8 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
         SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∧
       bL.mem y' (wa p.t 3440#u64) = mcp ∧ bL.mem y' (prioA p.t) = 255#u64 ∧ bL.mem y' (scA p.t) = p.sc ∧
       bL.mem y' (scTcbA p.sc) = p.t ∧ bL.mem y' (stA p.t) = sched.TS_INACTIVE ∧
-      bL.mem y' (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 := by
+      bL.mem y' (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 ∧
+      ∃ a4 : WA, syscall.syscall bst AR1 (usrS4 p.r y (bl4 ib) (rl4 mcp)) a fl4_abi.syscall.SysSend false = ok (false, y', a4) := by
   obtain ⟨eMcp, eSc, eScTcb, eS0a, eS0b, eS1a, eS1b, eNxCn, eNxVs, eState, eInq, eQ255⟩ := e3
   have hclk' : ∃ a1, AR1.now a = ok (p.now, a1) := by
     obtain ⟨a1, hn⟩ := hclk
@@ -328,7 +329,7 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have c1 := (slotK 1#u64 (by simp)).2
   have c1000 := (slotK 1000#u64 (by simp)).2
   have c0' := (slotK 0#u64 (by simp)).2
-  obtain ⟨y', a', hstep, -, w, R', q1, q2, q3, q4, q5, q6⟩ := rc_sspT_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
+  obtain ⟨y', a', hstep, hsys, w, R', q1, q2, q3, q4, q5, q6⟩ := rc_sspT_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
     (ia := ia) (ie := ie) (K := K) (extra := extra) (gslot := gslot) g1 hP (T := g1.H.tcbs) (s := usrS4 p.r y (bl4 ib) (rl4 mcp))
     (x := x) (a := a) (n := 0#u64) (cptr := 1001#u64) (buf := ib) (mcp := mcp) (m := 255#u64) (slot := mainSlot p.cn 1001#u64)
     (sa0 := mainSlot p.cn 1#u64) (sa1 := mainSlot p.cn 1000#u64) (sa2 := mainSlot p.cn 0#u64) (hi := p.hi) (amt := p.hA)
@@ -344,7 +345,7 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     [p.idl, p.r, p.t] hys snm
   have step := run_next_user prev exit (c := p.r) (sc := p.rsc) (cn := p.cn) (ib := ib) (by rw [R.cur]; exact R.nidle) R hSP
     hUP hal4 hrl hAp hstep
-  refine ⟨y', step.1, step.2, R', ?_, q1, q2, q3, q4, q6, ?_⟩
+  refine ⟨y', step.1, step.2, R', ?_, q1, q2, q3, q4, q6, ?_, a', hsys⟩
   · exact ((wU.mono fun b h => Or.inl h).trans (w.mono fun b h => Or.inr h)).mono fun b h => h.elim id id
   · rw [← en]; exact q5
 
