@@ -52,7 +52,7 @@ theorem mainOld_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, post⟩ :=
     cfg_two_step_post (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr Re bits n a ha
   have post' := post
-  obtain ⟨-, -, -, -, -, hker, hscs, -, hframe, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, r1, r2, r3, r4, r5, r6, r7, -, r9, r10, cap, hW1, hW2⟩ := post
+  obtain ⟨-, -, -, -, -, hker, hscs, -, hframe, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, r1, r2, r3, r4, r5, r6, r7, -, r9, r10, cap, hW1, hW2, -⟩ := post
   have hk1 : bL.ksb s' = KB := hW1.1.trans rfl
   have hc1 : bL.cpu s' = 0#u64 := hW1.2.1.trans rfl
   have cw := cfg_writes (bud := 20#u64) (y := s') tcbRT
