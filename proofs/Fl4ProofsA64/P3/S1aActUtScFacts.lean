@@ -110,6 +110,44 @@ theorem sc_dest : untyped.retype_dest bst SU (bwv (RRb + 64)) 0#u64 0#u64 1000#u
     rfl
   exact retype_dest_okCn hcn (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
+/-- **The invoking thread**: `cur_thread` of the witness state is the root thread. -/
+theorem sc_cur : sched.cur_thread bst SU = ok RT := by
+  rw [cur_thread_ok]
+  exact congrArg ok curW2
+
+/-- **The object size**: `retype_size 5 7` (a SchedContext of size bits `7`) is `Ok 7`. -/
+theorem sc_ers : untyped.retype_size 5#u64 7#u64 = ok (core.result.Result.Ok 7#u64) := by
+  simp (config := { decide := true }) [untyped.retype_size, objects.object_size]
+  have hsc : (5#u64 = fl4_abi.consts.object.SchedContext) := by unfold fl4_abi.consts.object.SchedContext; rfl
+  rw [if_pos hsc]
+  simp only [bind_ok]
+  rw [if_neg (by decide)]
+
+/-- **The first extra capability slot**: the root CNode cap's slot `RRb + 64`, nonzero. -/
+theorem sc_hx : Aeneas.Std.Array.index_usize witExtra 0#usize = ok (bwv (RRb + 64)) := by
+  first | rfl | simp [witExtra, Aeneas.Std.Array.index_usize, Aeneas.Std.Array.make]
+
+theorem sc_hx0 : (bwv (RRb + 64) : U64) ≠ 0#u64 := fun h => by
+  have := congrArg UScalar.val h
+  rw [bwv_val (by omega)] at this
+  simp at this
+
+/-- **The free-space arithmetic of the Untyped `2^20`**: `1 << 20 = 1048576`, `1048576 >> 7 = 8192` (window `1` fits). -/
+theorem sc_e2 : (1#u64 <<< (20#u64 &&& 63#u64) : Result U64) = ok 1048576#u64 := by rfl
+
+theorem sc_e4 : (core.num.U64.wrapping_sub 1048576#u64 0#u64 >>> (7#u64 &&& 63#u64) : Result U64) = ok 8192#u64 := by rfl
+
+theorem sc_hwin : (1#u64 : U64).val ≤ (8192#u64 : U64).val := by decide
+
+/-- **The aligned base**: `UTb` is `2^7`-aligned, so the object starts at `UTb`. -/
+theorem sc_eal : untyped.align_up (core.num.U64.wrapping_add (bwv UTb) 0#u64) 7#u64 = ok (bwv UTb) := by
+  have e7 : (1#u64 <<< (7#u64 &&& 63#u64) : Result U64) = ok 128#u64 := by rfl
+  unfold untyped.align_up
+  simp only [lift, bind_ok]
+  rw [e7]
+  simp only [bind_ok]
+  rfl
+
 end
 
 end Fl4ProofsA64.P3.Wit
