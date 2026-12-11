@@ -6,6 +6,8 @@ import Fl4ProofsA64.P3.S1aMainRun3
 /-!
 P3 (aarch64, Wave 36 slot 1): **the slot facts at `y2`** (the exit of step 2) that the assembly of step 3 (`main_run_3`) takes: root slot `53` is still the RAM Untyped with free index `128`, root slot `1001` is still empty, and `SysPlace` holds over `g'` at `y2` for step 3's extra cap and source slot.
 
+`main_step3_nx`: the CDT successor of slot `53` at `y2` (`TcbGeom.nxOk`'s shape). `main_step3_y2_all` carries both proofs' common facts.
+
 `main_step3_y2`: from `MainOldY2Post` (the post of `mainOld_y2`). The facts of the first entry come from `ut_postSc` (same entry, so the same exit state `s'`); the two write sets after it (the user step with the `FAULT_IP` word, then `SchedControl_ConfigureFlags`) miss every slot of `g'.OS`.
 
 Premises: those of `mainOld_y2` ([P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`) and `MainOldY2Post`. No [S]. New file only.
@@ -31,8 +33,8 @@ local notation "wa" => core.num.U64.wrapping_add
 variable {r mt sl : U64} {uw : U64 → U64}
 
 set_option maxHeartbeats 16000000 in
-/-- **The slot facts at `y2`** (module docstring). -/
-theorem main_step3_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+/-- The facts of `main_step3_y2` and the caps of the other `w1OS` slots at `y2`. -/
+theorem main_step3_y2_all (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) {Re bits : U64 → Nat} {n : U64} {a : WA}
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState)
     {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS} {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS}
@@ -40,7 +42,8 @@ theorem main_step3_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (P : MainOldY2Post r mt sl uw Re bits n a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4) :
     capA bst y2 SL53 = .Untyped (bwv UTb) 20#u64 128#u64 false ∧
     capA bst y2 SL1001 = .Null ∧
-    SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y2 (rcExtra (tcbExt (bwv RRb) mainCf)) SL53 := by
+    SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y2 (rcExtra (tcbExt (bwv RRb) mainCf)) SL53 ∧
+    ∀ x ∈ w1OS KB IB 1, x ≠ SL1000 → x ≠ SL53 → capA bst y2 x = capA bst SU x := by
   obtain ⟨P1, -, hk2, -, -⟩ := P
   obtain ⟨-, -, -, -, absent, hker, -, -, hframe, -, -, -, -, -, -, e, -, -, hPl, hOS, hres, -, -, -, ⟨Ac, Ub, D, -⟩,
     -, -, -, -, -, -, -, -, -, -, -, W1, W2⟩ := P1
@@ -94,7 +97,7 @@ theorem main_step3_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) h).1 (nv _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED,
           layout.node.REPROGRAM, layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) h).2 z hz
   have keep : ∀ x ∈ w1OS KB IB 1, capA bst y2 x = capA bst y x := fun x hx => (k2.capA hx).trans (k1.capA hx)
-  refine ⟨(keep _ m53).trans hcap, ?_, ?_⟩
+  refine ⟨(keep _ m53).trans hcap, ?_, ?_, fun x hx h1 h2 => (keep x hx).trans (other x hx h1 h2)⟩
   · have n53 : SL1001 ≠ SL53 := fun h => by
       have := congrArg UScalar.val h
       rw [bwv_val (n := RRb + 32 * 1001) (by omega), bwv_val (n := RRb + 32 * 53) (by omega)] at this
@@ -121,6 +124,93 @@ theorem main_step3_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       rw [e64]
     rw [ex]
     exact P2'
+
+/-- **The slot facts at `y2`** (module docstring). -/
+theorem main_step3_y2 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) {Re bits : U64 → Nat} {n : U64} {a : WA}
+    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState)
+    {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS} {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS}
+    {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
+    (P : MainOldY2Post r mt sl uw Re bits n a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4) :
+    capA bst y2 SL53 = .Untyped (bwv UTb) 20#u64 128#u64 false ∧
+    capA bst y2 SL1001 = .Null ∧
+    SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y2 (rcExtra (tcbExt (bwv RRb) mainCf)) SL53 := by
+  obtain ⟨h1, h2, h3, -⟩ := main_step3_y2_all O OU U hsl hr ha P
+  exact ⟨h1, h2, h3⟩
+
+/-- A `BS` slot whose first word reads `0` holds the null cap. -/
+theorem capA_null_mem {s : BS} {x : U64} (h : bL.mem s x = 0#u64) : capA bst s x = .Null := by
+  have e := (CapRt.decode_eq 0#u64 (bL.mem s (wa x 8#u64))).symm.trans (decode_zero _)
+  show CapRt.decodeF (bL.mem s x).bv (bL.mem s (wa x 8#u64)).bv = _
+  rw [h]; exact okinj e
+
+set_option maxHeartbeats 4000000 in
+/-- **The CDT successor of slot `53` at `y2`** is `0`, a root CNode slot or a slot of a TCB of `g'.H` (`TcbGeom.nxOk` at `y2`): it is a slot of `g'.OS` with a non-null cap, and the IRQ node's slots are null. -/
+theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) {Re bits : U64 → Nat} {n : U64} {a : WA}
+    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState)
+    {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS} {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS}
+    {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
+    (P : MainOldY2Post r mt sl uw Re bits n a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4) :
+    nxA bst y2 SL53 = 0#u64 ∨
+      ((bwv RRb).val ≤ (nxA bst y2 SL53).val ∧ (nxA bst y2 SL53).val + 32 ≤ (bwv RRb).val + 2 ^ 18) ∨
+      ∃ (u : U64) (i : Nat), g'.H u = some .tcb ∧ i < 7 ∧ (nxA bst y2 SL53).val = u.val + 32 * i := by
+  obtain ⟨h53, -, -, hkeep⟩ := main_step3_y2_all O OU U hsl hr ha P
+  obtain ⟨P1, -, -, -, -⟩ := P
+  obtain ⟨-, -, -, -, absent, -, -, -, hframe, -, -, -, -, -, -, -, -, -, hPl, hOS, -, -, -, exit2, -⟩ := P1
+  have absent' : (HK) (bwv UTb) = none := absent
+  have inH : ∀ t : U64, (HK) t = some .tcb → g'.H t = some .tcb := fun t ht => by
+    rw [hframe t (fun e => by rw [e, absent'] at ht; cases ht)]; exact ht
+  have hOk : OSOK g'.H.tcbs g'.H.omega g'.H.frame (w1OS KB IB 1) := by rw [← hOS]; exact (hPl rfl).os
+  by_cases h0 : nxA bst y2 SL53 = 0#u64
+  · exact Or.inl h0
+  refine Or.inr ?_
+  have m53 : SL53 ∈ w1OS KB IB 1 := Or.inr ⟨53, by norm_num, bwv_val (n := RRb + 32 * 53) (by omega)⟩
+  obtain ⟨-, hSE, -⟩ := exit2
+  have A : StA bst g'.H g'.OS y2 := hSE.1.sys.stz.1
+  rw [hOS] at A
+  obtain ⟨G, -, hM, -, -, -, -, -⟩ := A.1
+  have h53G : SL53 ∈ G.flatten := (hM.members _).2 ⟨m53, by rw [h53]; simp⟩
+  have hn := (hM.members _).1 ((hM.lkF hOk.nz).nxm _ h53G h0)
+  change nxA bst y2 SL53 ∈ w1OS KB IB 1 ∧ capA bst y2 (nxA bst y2 SL53) ≠ .Null at hn
+  generalize nxA bst y2 SL53 = z at hn ⊢
+  obtain ⟨hz, hnn⟩ := hn
+  rcases w1OS_val lay1 hz with ⟨t, c, i, hid, -, -, hi, -, ev⟩ | ⟨i, hi, -, ev⟩ | ⟨i, hi, ev⟩ | ⟨j, hj, ej, ev⟩
+  · refine Or.inr ⟨t, i.val, inH t ?_, hi, by omega⟩
+    have h1 : w1H KB IB 1 t = some .tcb := w1_idleT lay1 hid
+    have h2 : t ∉ ({bwv KTb} : Set U64) := fun e => by
+      rw [Set.mem_singleton_iff] at e
+      have h3 : (HK) t = some (.other 12) := KtH.kt t (by rw [e]; rfl)
+      have h4 : (HK) (bwv UTb) = none := absent'
+      subst e
+      have := w1H_tcbs lay1 (t := bwv KTb) h1
+      revert this
+      simp [bwv]
+    exact (Heap.add_of_not (H := w1H KB IB 1) (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) h2).trans h1
+  · have hr : (HK) (bwv RTb) = some .tcb := by
+      obtain ⟨-, -, -, -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
+      exact R.inT
+    exact Or.inr ⟨bwv RTb, i.val, inH _ hr, hi, by omega⟩
+  · refine Or.inl ?_
+    rw [vRR]
+    omega
+  · exfalso
+    have kw := lay1.w0.kbw
+    have n1 : z ≠ SL1000 := fun e => by
+      rw [e, bwv_val (n := RRb + 32 * 1000) (by omega), kbv] at ev
+      revert ev; simp [RRb, KBn]; omega
+    have n2 : z ≠ SL53 := fun e => by
+      rw [e, bwv_val (n := RRb + 32 * 53) (by omega), kbv] at ev
+      revert ev; simp [RRb, KBn]; omega
+    refine hnn ((hkeep z hz n1 n2).trans (capA_null_mem ?_))
+    have e1 : bL.mem SU z = bL.mem (w1S KB IB 1 r wNow mt sl uw) z := by
+      refine ks_keep (Or.inl ?_)
+      rw [ev, kbv]; omega
+    have e2 : bL.mem (w1S KB IB 1 r wNow mt sl uw) z = bL.mem (bootS KB IB 1 r wNow mt) z := by
+      refine BS.of_m_congr _ (fun _ => ?_)
+      exact w1M_ksOld lay1 (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega) (by omega) (by omega)
+    rw [e1, e2, bootS_mem lay1.w0]
+    exact bootM_irqZ lay1.w0 (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega)
 
 end
 
