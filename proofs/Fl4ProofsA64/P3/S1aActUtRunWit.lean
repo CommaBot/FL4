@@ -58,9 +58,9 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
         (utG r mt sl uw Re bits Pp) SU g' s' ∧
       S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te {bwv KTb} g'.U g'.Lv Re g'.bits (fun _ => 1) n
-        (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' := by
+        (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨a1, hbud, hpre⟩ := ut_hpre O hsl hr a ha
-  obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, D0, hPp⟩ := ut_chainKU_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
   have ni : bL.idleW SU ≠ bL.curW SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.2.1
   have nvm : bL.mem SU (stA (bL.curW SU)) ≠ sched.TS_RUNNING_VM := by
@@ -92,7 +92,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [h, absent] at ep
     cases ep
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, absent, ep, ne, frame, rfl, hrun, hbud, e, run,
-    S1aRunG.exit Wit2.ar1_total E run⟩
+    S1aRunG.exit Wit2.ar1_total E run, hPp⟩
 
 end
 

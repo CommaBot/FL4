@@ -94,12 +94,12 @@ theorem ut_ktOut : KtOut bst H1 (bootCs 1) (w1OS KB IB 1) ∅ w1Ub {bwv KTb} SU 
   rw [en]; exact X.nodes q hq c hc
 
 /-- **The chain with `DelIn` at the Retype state over the heap with `S2`'s kernel table.** -/
-theorem ut_chainK (Re bits : U64 → Nat) (n : U64) :
+theorem ut_chainK_pp (Re bits : U64 → Nat) (n : U64) :
     ∃ Pp Ub' : Set U64, Ub' ⊆ w1Ub ∧
       S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
         {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
-        (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) SU := by
-  obtain ⟨Pp, D⟩ := ut_chainK1 (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+        (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) SU ∧ Pp = PoolSet bst Set.univ S1 := by
+  obtain ⟨Pp, hPp, D⟩ := ut_chainK1_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
   have X2 := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have P := SysPlace.addKt X (w1_sysPlace0 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1
@@ -109,7 +109,16 @@ theorem ut_chainK (Re bits : U64 → Nat) (n : U64) :
     (s2_bxi (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)).blk
   obtain ⟨Ub', hUb, D'⟩ := S1aChainD.ofDFB D P (DFB.addKt X (s2_dfb_lv (c0 := WitMsg.retypeN mn mu)).1)
     ⟨SysL.addKt X2 sys.1, SymL.addKt X2 sys.2⟩ blk
-  exact ⟨Pp, Ub', hUb, D'⟩
+  exact ⟨Pp, Ub', hUb, D', hPp⟩
+
+/-- `ut_chainK_pp` without the value of the pool pages. -/
+theorem ut_chainK (Re bits : U64 → Nat) (n : U64) :
+    ∃ Pp Ub' : Set U64, Ub' ⊆ w1Ub ∧
+      S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
+        {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
+        (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) SU := by
+  obtain ⟨Pp, Ub', hUb, D, -⟩ := ut_chainK_pp (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  exact ⟨Pp, Ub', hUb, D⟩
 
 /-- **`DecPre` at the Retype state over the heap with the kernel table.** -/
 theorem ut_decPreK : DecPre bst (HK).tcbs (bootCs 1) (HK).omega (HK) (HK).frame (HK).replies (HK).scs (HK).ntfns
@@ -158,6 +167,32 @@ theorem ut_hownK : ∀ b, PtW (w1Pt ∪ {bwv KTb}) b → S1aRetypeWordOwner bst 
 
 set_option maxHeartbeats 16000000 in
 /-- **`untyped.decode.growChain` at the Retype state over `AR1`** (module docstring; conditional). -/
+theorem ut_growChainK_pp (Re bits : U64 → Nat) (n : U64) (a : WA) (lbl len buf : U64) :
+    ∃ Pp Ub', Ub' ⊆ w1Ub ∧
+      (untyped.decode bst AR1 SU a lbl len SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) buf witExtra ⦃ _ q _ =>
+        ∃ (H' : Heap) (OS' : Set U64),
+          (∃ (H1' : Heap) (OS1 : Set U64) (s1 : BS) (lo hi : Nat) (aligned nt us dest off win : U64),
+              S1aRtIn bst HK (bootCs 1) (w1OS KB IB 1) w1U (H1).scs SU
+                (IB : U64).val ((IB : U64).val + 1 * 8192) SLU (bwv UTb) 20#u64 0#u64 false witExtra
+                H1' H' OS1 s1 q lo hi aligned nt us dest off win ∧
+              OS' = s1aRtSlots OS1 false nt us aligned win ∧
+              ((nt.val = 2 ∨ nt.val = 3) → H1' = HK →
+                ∃ (Hr' Ac' : Set U64), S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp
+                  (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
+                  (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q (utTyK r mt sl uw Re bits) q)) ∨
+          (H' = HK ∧ OS' = w1OS KB IB 1 ∧ q = SU) ⦄) ∧ Pp = PoolSet bst Set.univ S1 := by
+  obtain ⟨Pp, Ub', hUb, D0, hPp⟩ := ut_chainK_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  refine ⟨Pp, Ub', hUb, ?_, hPp⟩
+  have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have eT : (HK).tcbs = (H1).tcbs := X.addOKP.tcbs_eq (by simp)
+  have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
+    obtain ⟨h1, q, k, hq, rest⟩ := w1_slotPlaced lay1 x hx
+    exact ⟨h1, q, k, X.hg _ _ hq, rest⟩
+  exact untyped.decode.growChain Wit2.ar1_total (w1Ar_ktab Wit2.witArA) (Ac0 := (H1).scs) D0 ut_decPreK
+    ut_sysPlaceK ((capA_eq _ _).trans (congrArg ok wit_capU)) rfl ut_poolNamed (fun b hb => (hUb hb).1) hsp
+    (fun _ _ => by rw [eT]; exact ut_hresT) (fun _ _ v hv => hv.elim) ut_hownK a lbl len buf
+
+/-- `ut_growChainK_pp` without the value of the pool pages. -/
 theorem ut_growChainK (Re bits : U64 → Nat) (n : U64) (a : WA) (lbl len buf : U64) :
     ∃ Pp Ub', Ub' ⊆ w1Ub ∧
       untyped.decode bst AR1 SU a lbl len SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) buf witExtra ⦃ _ q _ =>
@@ -172,16 +207,8 @@ theorem ut_growChainK (Re bits : U64 → Nat) (n : U64) (a : WA) (lbl len buf : 
                   (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
                   (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q (utTyK r mt sl uw Re bits) q)) ∨
           (H' = HK ∧ OS' = w1OS KB IB 1 ∧ q = SU) ⦄ := by
-  obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
-  refine ⟨Pp, Ub', hUb, ?_⟩
-  have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
-  have eT : (HK).tcbs = (H1).tcbs := X.addOKP.tcbs_eq (by simp)
-  have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
-    obtain ⟨h1, q, k, hq, rest⟩ := w1_slotPlaced lay1 x hx
-    exact ⟨h1, q, k, X.hg _ _ hq, rest⟩
-  exact untyped.decode.growChain Wit2.ar1_total (w1Ar_ktab Wit2.witArA) (Ac0 := (H1).scs) D0 ut_decPreK
-    ut_sysPlaceK ((capA_eq _ _).trans (congrArg ok wit_capU)) rfl ut_poolNamed (fun b hb => (hUb hb).1) hsp
-    (fun _ _ => by rw [eT]; exact ut_hresT) (fun _ _ v hv => hv.elim) ut_hownK a lbl len buf
+  obtain ⟨Pp, Ub', hUb, g, -⟩ := ut_growChainK_pp (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n a lbl len buf
+  exact ⟨Pp, Ub', hUb, g⟩
 
 end
 

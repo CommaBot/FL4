@@ -38,10 +38,10 @@ theorem ut_rtEnd (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → 
         S1aChainD bst AR1 H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp
           (insert (bwv KTb) w1Tb) (HvRt bst (s1aRtSlots OS1 false nt us aligned win) q) ∅ {bwv KTb}
           (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-          (utTyK r mt sl uw Re bits) q) := by
+          (utTyK r mt sl uw Re bits) q ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw)) := by
   obtain ⟨q, a', -, -, -, -, -, -, run, absent, -, null1000, ⟨badge, x, y, z, w, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr Re bits n a
-  obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, Ub', hUb, D0, hPp⟩ := ut_chainK_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
     obtain ⟨h1, q', k, hq, rest⟩ := w1_slotPlaced lay1 x hx
@@ -68,7 +68,7 @@ theorem ut_rtEnd (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → 
     omega
   obtain ⟨two, ep⟩ := E.rt.endpointOf rfl mem1000 offHole null1000 cap
   exact ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, hUb, Pp,
-    E.chainD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run (Or.inl two)⟩
+    E.chainD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run (Or.inl two), hPp⟩
 
 end
 

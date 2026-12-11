@@ -204,10 +204,10 @@ theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn
         S1aChainD bst AR1 H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp
           (insert (bwv KTb) w1Tb) (HvRt bst (s1aRtSlots OS1 false nt us aligned win) q) ∅ {bwv KTb}
           (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-          (utTyK r mt sl uw Re bits) q) := by
+          (utTyK r mt sl uw Re bits) q ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw)) := by
   obtain ⟨q, a', cc, run, absent, null1000, hcc, hnn, hnu, hty⟩ :=
     ut_retype_closedN hpin O OU U hsl hr Re bits n a
-  obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, Ub', hUb, D0, hPp⟩ := ut_chainK_pp (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
     obtain ⟨h1, q', k, hq, rest⟩ := w1_slotPlaced lay1 x hx
@@ -248,7 +248,7 @@ theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn
   have ntm : nt = mn := UScalar.eq_of_val_eq hnt
   have hfam' : RtFam0 nt (bwv UTb) 20#u64 := by rw [ntm]; exact hfam
   exact ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, hnt, hus, absent, hk, hUb, Pp,
-    E.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run hfam'.fam⟩
+    E.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run hfam'.fam, hPp⟩
 
 /-- **What a RAM Retype of one object leaves at the end state `q`** (Wave 36): the object is at `UTb` (`aligned = UTb`, window `1`), root slot `1000` holds the new cap `newCapA nt.val UTb us`, it is one of the end slots, and,
 for a type that writes nothing but zeros (`¬ WKA nt`: not a TCB, VCPU or `HighVSpace`), every word of the object is zero at `q`. -/

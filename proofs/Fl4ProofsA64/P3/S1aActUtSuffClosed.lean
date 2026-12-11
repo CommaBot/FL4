@@ -88,7 +88,7 @@ theorem ut_retype_send_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {
     UtSendClosedC r mt sl uw Re bits n a a2 a1' := by
   unfold UtSendClosedC
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', y, u, a', a1, ad, absent, ep, grec, frame, two, budget, hdec, hrt, esys, user,
-    capU, fresh, hrun⟩ := ut_retype_send_run O OU U hsl hr Re bits n a ha
+    capU, fresh, hrun, -⟩ := ut_retype_send_run O OU U hsl hr Re bits n a ha
   have hrt' := hrt
   obtain ⟨dest, off, lo, hi, Ac0, Ac', s1r, E⟩ := hrt
   have eT : g'.H.tcbs = (HK).tcbs := by
