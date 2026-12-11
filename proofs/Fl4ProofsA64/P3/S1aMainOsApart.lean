@@ -70,6 +70,94 @@ theorem os_apart_node {kb : U64} (hks : HeapKsOff H kb) (hsp : SlotPlaced H OS) 
 
 end leaves
 
+section sspw
+variable {H : Heap} {OS : Set U64}
+
+/-- **`SspW` is off every `OS` slot** (the step-4 system call's write set; module docstring). -/
+theorem sspW_os {kb : U64} (hok : HeapOK H) (hsp : SlotPlaced H OS) (hks : HeapKsOff H kb) (hkw : kb.val + 788736 ≤ 2 ^ 64)
+    {x : BS} (hkx : bL.ksb x = kb) (hcx : (bL.cpu x).val < 128) {r t sc mcp : U64} {zz : Nat}
+    (hr : H r = some .tcb) (hrA : TcbAddr r) (ht : H t = some .tcb) (htA : TcbAddr t) (hsc : H sc = some (.sc zz)) :
+    ∀ b, SspW x r t sc mcp b → ∀ z ∈ OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) := by
+  intro b hb
+  have hfr := hrA.fits
+  have hft := htA.fits
+  have hz7 := hok.scmin sc zz hsc
+  have hfit := hok.fits sc _ hsc
+  simp only [HKind.bits] at hfit
+  have p7 : 2 ^ 7 ≤ 2 ^ zz := Nat.pow_le_pow_right (by norm_num) hz7
+  rcases hb with (e | e | e | e | e) | e
+  · have v : b.val = r.val + 3328 := by rw [e, vStA hrA]
+    exact os_apart_tcb hok hsp hr (by omega) (by omega)
+  · have v : b.val = t.val + 3440 := by rw [e, waV (by simp; omega)]; simp
+    exact os_apart_tcb hok hsp ht (by omega) (by omega)
+  · have v : b.val = t.val + 3448 := by rw [e, prioA_val htA]
+    exact os_apart_tcb hok hsp ht (by omega) (by omega)
+  · have v : b.val = t.val + 3464 := by rw [e, scA_val htA]
+    exact os_apart_tcb hok hsp ht (by omega) (by omega)
+  · have v : b.val = sc.val + 24 := by
+      rw [e]; unfold scTcbA
+      rw [waV (by simp [layout.sc.TCB]; omega)]; simp [layout.sc.TCB]
+    exact os_apart_sc hok hsp hsc (by omega) (by omega)
+  · have hk6 : bL.ksb (sspX x r t sc mcp) = kb := by
+      unfold sspX; simp only [LawfulStore.ksb_wr]; exact hkx
+    have hc6 : (bL.cpu (sspX x r t sc mcp)).val < 128 := by
+      unfold sspX; simp only [LawfulStore.cpu_wr]; exact hcx
+    have hf : (bL.ksb (sspX x r t sc mcp)).val + ksSizeA ≤ 2 ^ 64 := by
+      rw [hk6]; unfold ksSizeA; omega
+    have nv : ∀ o : U64, o.val < 4288 → b = bL.nodeA (sspX x r t sc mcp) o →
+        kb.val + 223488 ≤ b.val ∧ b.val < kb.val + 772352 := fun o ho eb => by
+      have h := Fl4ProofsA64.P3.Sched.nodeAt_valSc hf hc6 ho
+      rw [hk6] at h
+      have hv : b.val = kb.val + 223488 + (bL.cpu (sspX x r t sc mcp)).val * 4288 + o.val := by
+        rw [eb]; exact h
+      omega
+    unfold SchedResW at e
+    rcases e with e | e | e | e | e <;>
+      exact os_apart_node hks hsp (nv _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+        layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e).1 (nv _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED,
+        layout.node.REPROGRAM, layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e).2
+
+theorem usrBuf_kc (bl : List (U64 × U64)) (s : BS) :
+    bL.ksb (usrBuf bst s bl) = bL.ksb s ∧ bL.cpu (usrBuf bst s bl) = bL.cpu s := by
+  induction bl generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons p l ih =>
+    obtain ⟨b, v⟩ := p
+    have := ih (bL.wr s b v)
+    simpa [usrBuf] using this
+
+theorem usrReg_kc (c : U64) (rl : List (U64 × U64)) (s : BS) :
+    bL.ksb (usrReg bst c s rl) = bL.ksb s ∧ bL.cpu (usrReg bst c s rl) = bL.cpu s := by
+  induction rl generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons p l ih =>
+    obtain ⟨b, v⟩ := p
+    have := ih (bL.wr s (Endp.regA c b) v)
+    simpa [usrReg] using this
+
+theorem usrS4_kc (c : U64) (y : BS) (bl rl : List (U64 × U64)) :
+    bL.ksb (rcPre (usrS4 c y bl rl) c) = bL.ksb y ∧ bL.cpu (rcPre (usrS4 c y bl rl) c) = bL.cpu y := by
+  have h1 := usrBuf_kc bl y
+  have h2 := usrReg_kc c rl (usrBuf bst y bl)
+  unfold rcPre usrS4
+  simp only [LawfulStore.ksb_wr, LawfulStore.cpu_wr]
+  exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+
+end sspw
+
+/-- **`SspWOS` from the exit state, the run context and `MainInv`** (module docstring). `hcpu`: the current core's index is below `128` (the shape of `nodeAt_valSc`; on the main line `bL.cpu y = 0`). -/
+theorem sspWOS_of_exit {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
+    {g1 : S1aG BS} {p : MainP} {y : BS} {ib mcp : U64}
+    (exit : S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y)
+    (R : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib y) (inv : MainInv g1.H p y) (hcpu : (bL.cpu y).val < 128) :
+    SspWOS g1 p y ib mcp := by
+  obtain ⟨⟨Ac, Ub, D⟩, -⟩ := exit
+  obtain ⟨zz, hzz⟩ := inv.scIn
+  have kc := usrS4_kc p.r y (bl4 ib) (rl4 mcp)
+  refine ⟨fun b hb z hz => ?_⟩
+  exact sspW_os (kb := bL.ksb y) D.ch.del.heap D.ch.col.«case».slot D.ch.hks D.ch.sys.ly.ksw kc.1
+    (by rw [kc.2]; exact hcpu) R.inT R.taddr inv.tIn inv.dRsc.tt hzz b hb z hz
+
 end
 
 end Fl4ProofsA64.P3
