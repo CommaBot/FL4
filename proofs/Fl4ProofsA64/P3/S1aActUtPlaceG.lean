@@ -55,7 +55,7 @@ theorem utRetype_placeG {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie :
     hlk hcap hinfo hbuf hex hlen hdec hsq hU
   obtain ⟨⟨res1, X1, a2h⟩, hand, hx⟩ := specEx hrunX
   simp only [WP.uncurry'_pair] at hx
-  obtain ⟨⟨H2, OS2, Hr2, Ac2, U2, ⟨eH, eO, -, -⟩, eres, -, -, kd, PX, -, hafter⟩, -⟩ := hx
+  obtain ⟨⟨H2, OS2, Hr2, Ac2, U2, ⟨eH, eO, -, -⟩, eres, -, -, kd, PX, -, hafter⟩, -⟩ := hx  -- audit:anon-ok destructuring pattern of `runXG`'s postcondition, not a constructor
   subst eres
   have eafter : syscall.after_invocation bst AR1 X1 a2h (core.result.Result.Ok ()) = ok (true, X1, a2h) := rfl
   have dsp1 : syscall.dispatch_syscall bst AR1 s a1 fl4_abi.syscall.SysSend = ok (X1, a2h) := by
