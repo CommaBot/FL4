@@ -38,7 +38,7 @@ theorem main_run_3 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (ha : bL.mem (rcPre s4 c) (raA sc hi) = amt)
     (hbud : BudArchOK a (rcPre s4 c) (fun mb => (bL.mem (rcPre s4 c) (bL.nodeA (rcPre s4 c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s4 c) (bL.nodeA (rcPre s4 c) layout.node.CONSUMED)).val))
-    (KT : KTab AR1 Kt KLv) (SC3 : TcbSc (rcPre s4 c) c sc) :
+    (KT : KTab AR1 Kt KLv) (SC3 : CurScRun (rcPre s4 c) c sc) :
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g' y ∧
       S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te Kt g'.U g'.Lv Re g'.bits KLv n0 ia ie K g'.Ty y ∧

@@ -62,7 +62,7 @@ def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K :
     bL.mem (rcPre s c) (raA sc hi) = amt →
     BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
-    KTab AR1 Kt KLv → TcbSc (rcPre s c) c sc →
+    KTab AR1 Kt KLv → CurScRun (rcPre s c) c sc →
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧

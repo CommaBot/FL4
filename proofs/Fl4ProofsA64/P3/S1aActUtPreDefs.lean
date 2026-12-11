@@ -44,14 +44,6 @@ structure TcbTgt (s : BS) (cn UT nfi t : U64) : Prop where
   fits : t.val + 2 ^ 12 ≤ UT.val + 2 ^ 20
   dest : capA bst s (wa cn (core.num.U64.wrapping_mul 1001#u64 32#u64)) = .Null
 
-/-- **The root thread's SchedContext at the entry of the Retype of a Thread** (what `finish` needs after the Retype): `CONSUMED = 0`, the SC is non-null and active (`rmax ≠ 0`), and its `max` word is aligned and is not the thread's `STATE` word. The step's caller (S4's `MainInv`) supplies them: after step 1 the new SC is not the root's; the root SC's words are the boot ones. -/
-structure TcbSc (s : BS) (c sc : U64) : Prop where
-  cons : bL.mem s (bL.nodeA s layout.node.CONSUMED) = 0#u64
-  sc0 : sc ≠ 0#u64
-  rm : bL.rmax s sc ≠ 0#u64
-  amax : Aligned (maxA sc)
-  nmax : maxA sc ≠ stA c
-
 end
 
 end Fl4ProofsA64.P3
