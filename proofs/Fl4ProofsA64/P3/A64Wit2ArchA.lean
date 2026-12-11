@@ -133,7 +133,7 @@ structure OpaqueWA : Prop where
   maxIRQ : kernelConfig.maxIRQ = 5375
   /-- GICv2 (`opaque kernelConfig`) -/
   gic : kernelConfig.configArmGicV3 = false
-  /-- `numNodes = 1` (`opaque fl4A64Platform`; [S]) -/
+  /-- `numNodes = 1` (`opaque fl4A64Platform`; [P]) -/
   nodes : fl4A64Platform.numNodes = 1
   /-- the reset chunk size is 16 bits (`opaque kernelConfig`; the Untyped reset arm's `hchunk`) -/
   chunk : resetChunkBits = 16
