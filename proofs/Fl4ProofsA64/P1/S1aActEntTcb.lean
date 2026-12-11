@@ -2,19 +2,21 @@ import Fl4ProofsA64.P1.S1aActEntTcbWrCall
 import Fl4ProofsA64.P1.S1aSeamKDec
 import Fl4ProofsA64.P1.S1aSnDecMinIS
 import Fl4ProofsA64.P1.S1aActEntTcbCfg
+import Fl4ProofsA64.P1.S1aActEntTcbSspArm
 
 /-!
 P1 (aarch64, Wave 36 slot 2): **the TCB family as one D-layer entry** (`syscall.syscall.tcb.entD`, the entry of the single `S1aStepAny.tcb` constructor).
 
 The family is **parameterised by the arm**, not by the proof path of each arm:
-* **`TcbGate cap lbl`** (a named inductive, one constructor per arm family): the label gate of the family (`g2`: `SnArmG2`, which contains `TCBWriteRegisters`; `cfg`: `SnArmCfg`).
+* **`TcbGate cap lbl`** (a named inductive, one constructor per arm family): the label gate of the family (`g2`: `SnArmG2`, which contains `TCBWriteRegisters`; `cfg`: `SnArmCfg`; `is`: `SnArmIS`, which contains `TCBSetSchedParams`).
   A new arm family adds a constructor here.
-* **`TcbArm st H s cptr`** (a named inductive, one constructor per arm): the per-run arm fact of the family (`wr`: `WriteRegsArm`; `cfg`: `CfgArm`). Each arm's
+* **`TcbArm st H s cptr`** (a named inductive, one constructor per arm): the per-run arm fact of the family (`wr`: `WriteRegsArm`; `cfg`: `CfgArm`; `ssp`: `SspArm`, S1aActEntTcbSspArm). Each arm's
   per-run conditions live inside its own arm predicate.
-* **`TcbDec`** = `SnDecFull st TcbGate (XTcb st H)`: the lookups' facts over the gate, with the family's tail fact `XTcb` (= `XIS ∧ XCfg`; label-guarded; trivial for `TCBWriteRegisters`).
+* **`TcbDec`** = `SnDecFull st TcbGate (XTcb st H)`: the lookups' facts over the gate, with the family's tail fact `XTcb` (= `XIS ∧ XCfg`; label-guarded; trivial for `TCBWriteRegisters`; `NullOrEp` ∧ `SnMcp` for `TCBSetSchedParams`).
 * **`SnDecL.ofTcb`**, **`InvLk.ofTcb`**, **`TcbArm.snRun` / `.caRun`**, **`InvDec.ofTcbS` / `.ofTcbC`** (the decode hook, `Send` / `Call` shape), **`KDec.ofSnTcb`** (the chain at the exit, by cases on the gate),
   **`syscall.syscall.sendTcb.entX` / `callTcb.entX`** (the minimal entry over `TcbDec`), **`tcb.entBA`** and **`tcb.entD`**.
-**Coverage**: the family's arms are the constructors of `TcbArm`: `TCBWriteRegisters` (`wr`) and `TCBConfigure` over `Null` old slots with a zero buffer address (`cfg`). **[V?]**: no concrete state satisfies the arms' per-run premises yet (`WriteRegsArm`, `CfgArm`); they are closed by the main line's steps 6 and 5. `g2` is all of `SnArmG2`, so the gate is wider than `TcbArm` (`SnArmG2` also lists `TCBUnbindNotification`);
+**[S]** (the `ssp` arm): `NullOrEp` of the old fault-handler slot and `SnMcp`, left for a later wave to prove as chain invariants; main-line step 4 proves them at its state. Every other per-run condition of the arms is **[V?]**.
+**Coverage**: the family's arms are the constructors of `TcbArm`: `TCBWriteRegisters` (`wr`) and `TCBConfigure` over `Null` old slots with a zero buffer address (`cfg`), `TCBSetSchedParams` (`ssp`). **[V?]**: no concrete state satisfies the arms' per-run premises yet (`WriteRegsArm`, `CfgArm`); they are closed by the main line's steps 6 and 5. `g2` is all of `SnArmG2`, so the gate is wider than `TcbArm` (`SnArmG2` also lists `TCBUnbindNotification`);
 that label has no `TcbArm` constructor, so a run on it is not in the family. The gate is not a coverage claim.
 Adding an arm family adds one constructor to `TcbGate`, one to `TcbArm` and one case to each of `SnDecL.ofTcb`, `InvLk.ofTcb`, `snRun`, `caRun`, `InvDec.ofTcb*`, `KDec.ofSnTcb`, `tcb.entBA`, `tcb.entD`;
 the constructor `S1aStepAny.tcb` and its consumers do not change.
@@ -47,11 +49,13 @@ local notation "ED" s':max =>
 inductive TcbGate : capability.Cap → U64 → Prop
   | g2 {cap : capability.Cap} {lbl : U64} : SnArmG2 cap lbl → TcbGate cap lbl
   | cfg {cap : capability.Cap} {lbl : U64} : SnArmCfg cap lbl → TcbGate cap lbl
+  | is {cap : capability.Cap} {lbl : U64} : SnArmIS cap lbl → TcbGate cap lbl
 
 variable (st) in
 /-- **The per-run arm fact of the TCB family**, one constructor per arm (module docstring). -/
 inductive TcbArm (H : Heap) : S → U64 → Prop
   | wr {s : S} {cptr : U64} : WriteRegsArm st s cptr → TcbArm H s cptr
+  | ssp {s : S} {cptr : U64} : SspArm st H s cptr → TcbArm H s cptr
   | cfg {s : S} {cptr : U64} : CfgArm st s cptr → TcbArm H s cptr
 
 variable (st) in
@@ -87,12 +91,21 @@ theorem SnDecL.ofTcb {s : S} {cptr : U64} (h : TcbArm st H s cptr) : SnDecL st T
     exact ⟨TcbGate.cfg ⟨t, rfl, hl⟩, ⟨fun t' _ hl' => absurd (hl.symm.trans hl') (by lblNe),
       fun t' _ hl' => absurd (hl.symm.trans hl') (by lblNe)⟩,
       fun t' h' _ => by cases h'; exact ⟨hc, hv, hbf, hargs⟩⟩
+  | ssp h =>
+    intro r1 cap buf info e er ec ei eb ee
+    obtain ⟨g, x⟩ := SnDecL.ofSsp h r1 cap buf info e er ec ei eb ee
+    obtain ⟨r1', t, buf', info', e', hlk, hcap, hi, -, -, hl, -⟩ := h
+    rw [er] at hlk; cases ok_inj_ff hlk
+    rw [ec] at hcap; cases ok_inj_ff hcap
+    rw [ei] at hi; cases ok_inj_ff hi
+    exact ⟨TcbGate.is g, x, fun t' _ hl' => absurd (hl.symm.trans hl') (by lblNe)⟩
 
 /-- **`TcbArm` gives the lookups.** -/
 theorem InvLk.ofTcb {s : S} {cptr : U64} (h : TcbArm st H s cptr) : InvLk st s cptr := by
   cases h with
   | wr h => exact InvLk.ofWriteRegs h
   | cfg h => exact InvLk.ofCfg h
+  | ssp h => exact InvLk.ofSsp h
 
 /-- **A `TcbDec` at a `WriteRegsArm` is the gate's `SnDecG2`** (the lookups are deterministic). -/
 theorem TcbDec.toG2 {s : S} {cptr : U64} (hD : TcbDec st H Cs OS U Ac s cptr) (harm : WriteRegsArm st s cptr) :
@@ -111,6 +124,17 @@ theorem TcbDec.lk {s : S} {cptr : U64} (hD : TcbDec st H Cs OS U Ac s cptr) : Lk
   obtain ⟨-, Dp, Pp', -⟩ := hD r1 cap buf info e er ec ei eb ee
   exact ⟨Dp, Pp'⟩
 
+/-- **A `TcbDec` at a `SspArm` is the gate's `SnDecIS`.** -/
+theorem TcbDec.toIS {s : S} {cptr : U64} (hD : TcbDec st H Cs OS U Ac s cptr) (harm : SspArm st H s cptr) :
+    SnDecIS st H Cs OS U Ac s cptr := by
+  intro r1 cap buf info e er ec ei eb ee
+  obtain ⟨-, Dp, Pp', hx⟩ := hD r1 cap buf info e er ec ei eb ee
+  obtain ⟨r1', t, buf', info', e', hlk, hcap, hi, hb, he, hl, -⟩ := harm
+  rw [er] at hlk; cases ok_inj_ff hlk
+  rw [ec] at hcap; cases ok_inj_ff hcap
+  rw [ei] at hi; cases ok_inj_ff hi
+  exact ⟨Or.inr ⟨t, rfl, hl⟩, Dp, Pp', hx.1.1, hx.1.2⟩
+
 /-- **`SnRun` holds on the family's arms** (`Send` / `NBSend` shape). -/
 theorem TcbArm.snRun (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl.ipa) {s : S} {a : A} {cptr : U64} {blk : Bool}
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
@@ -121,6 +145,9 @@ theorem TcbArm.snRun (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl
   | cfg h =>
     obtain ⟨hPl, rfl⟩ := hP
     exact CfgArm.snRun hA hPl D Pz hDec h
+  | ssp h =>
+    obtain ⟨hPl, rfl⟩ := hP
+    exact SspArm.snRun hA hPl D Pz hDec h
 
 /-- **`CaRun` holds on the family's arms.** -/
 theorem TcbArm.caRun (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl.ipa) {s : S} {a : A} {cptr : U64}
@@ -132,6 +159,9 @@ theorem TcbArm.caRun (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl
   | cfg h =>
     obtain ⟨hPl, rfl⟩ := hP
     exact CfgArm.caRun hA hPl D Pz hDec hK h
+  | ssp h =>
+    obtain ⟨hPl, rfl⟩ := hP
+    exact SspArm.caRun hA hPl D Pz hDec hK h
 
 set_option maxHeartbeats 8000000 in
 /-- **The family's arms as a `KDec`** (the chain at the exit, by cases on the gate). -/
@@ -157,6 +187,17 @@ theorem KDec.ofSnTcb (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl
     obtain ⟨hc, hv, hb, hargs⟩ := hx.2 t rfl hl
     exact S1aChainD.cfgKD hA hPl D Dp Pp' hc hv hb a hl length blk call don fp buf
       (tcb.arg.zero_of hargs length buf call r1.slot e)
+  | is g =>
+    obtain ⟨hPl, rfl⟩ := hP
+    have hD3 : SnDecIS st H Cs OS U Ac s cptr := by
+      intro r1' cap' buf' info' e' er' ec' ei' eb' ee'
+      rw [er] at er'; cases ok_inj_ff er'
+      rw [ec] at ec'; cases ok_inj_ff ec'
+      rw [ei] at ei'; cases ok_inj_ff ei'
+      rw [eb] at eb'; cases ok_inj_ff eb'
+      rw [er2] at ee'; cases ok_inj_ff ee'
+      exact ⟨g, Dp, Pp', hx.1.1, hx.1.2⟩
+    exact KDec.ofSnIS hA hPl D hD3 call blk don fp r1 cap buf info e length er ec ei eb er2
 
 /-- **The decode hook on the family's arms, `Send` shape.** -/
 theorem InvDec.ofTcbS (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl.ipa) {s : S} {a : A} {cptr : U64} (D : CD Ub s)
@@ -164,6 +205,9 @@ theorem InvDec.ofTcbS (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hP
     ID Ub s a cptr false blk false false := by
   cases harm with
   | wr h => exact InvDec.ofWriteRegs hA D (hDec.toG2 h) hs h blk
+  | ssp h =>
+    obtain ⟨hPl, rfl⟩ := hP
+    exact InvDec.ofSsp hA hPl D (hDec.toIS h) hs h false blk false
   | cfg h =>
     obtain ⟨hPl, rfl⟩ := hP
     exact InvDec.ofCfg hA hPl D hDec.lk false blk false (KDec.ofSnTcb hA ⟨hPl, rfl⟩ D hDec _ _ _ _) hs h
@@ -174,9 +218,13 @@ theorem InvDec.ofTcbC (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hP
     ID Ub s a cptr true true true false := by
   cases harm with
   | wr h => exact InvDec.ofWriteRegsC hA D (hDec.toG2 h) hs h
+  | ssp h =>
+    obtain ⟨hPl, rfl⟩ := hP
+    exact InvDec.ofSsp hA hPl D (hDec.toIS h) hs h true true true
   | cfg h =>
     obtain ⟨hPl, rfl⟩ := hP
     exact InvDec.ofCfg hA hPl D hDec.lk true true true (KDec.ofSnTcb hA ⟨hPl, rfl⟩ D hDec _ _ _ _) hs h
+
 
 /-- **The `Send` / `NBSend` entry over the family's decode premise, minimal form** (`sendIS.entX`'s assembly). -/
 theorem syscall.syscall.sendTcb.entX (hA : P0.ArchTotal ar) (hP : ∃ hPl : ArchPlat ar, n = hPl.ipa) {s : S} (a : A)
