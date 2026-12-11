@@ -46,7 +46,7 @@ theorem cfg_placeG {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat}
       have ni2 := k.ni ni
       have harm := hq.2 cptr hc
       have m := SnDecMinX'.toMinX D2 Pz2 (SnDecMinX'.ofL C2 ni2 (k.nvm nvm) hq.1 (SnDecL.ofTcb (TcbArm.cfg (H := g.H) harm)))
-      exact ⟨SnDecMinX.toFull D2 Pz2 hU2 m, Pz2, LkDec.ofMinX D2 Pz2 hU2 m, harm,
+      exact ⟨SnDecMinX.toFull D2 Pz2 hU2 m, Pz2, LkDec.ofMinX D2 Pz2 hU2 m, harm,  -- audit:anon-ok conjunction
         SnFlt.ofCur D2.ch.sys D2.ch.blk Pz2 C2 ni2 hq.1⟩) hR
   have key : syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false ⦃ _ y' _ =>
       SysPlace bst g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS y' extra slot ⦄ := by
@@ -58,13 +58,13 @@ theorem cfg_placeG {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat}
     intro next hn
     simp only [lift, bind_ok]
     refine WP.spec_bind (syscall.fault_ip_set.chainDK _ D Pz hn) ?_
-    rintro s1 ⟨⟨Ub1, -, D1, -⟩, Pz1, h1⟩
+    rintro s1 ⟨⟨Ub1, -, D1, -⟩, Pz1, h1⟩  -- audit:anon-ok destructuring
     refine WP.spec_bind h1 ?_
     intro f ⟨hf0, hrest⟩
     have hmm := syscall.send_range (number := fl4_abi.syscall.SysSend) (blk := true) (Or.inl ⟨rfl, rfl⟩)
     simp only [hf0, bne_self_eq_false, if_false, hmm.1, hmm.2]
     refine WP.spec_bind (syscall.budget_ok.chainDK (Q := _) hA a D1 hrest) ?_
-    rintro ⟨b, s2, a2⟩ ⟨hb, ⟨Ub2, -, D2, -⟩, hq⟩
+    rintro ⟨b, s2, a2⟩ ⟨hb, ⟨Ub2, -, D2, -⟩, hq⟩  -- audit:anon-ok destructuring
     subst hb
     simp only [↓reduceIte, Bool.false_eq_true]
     have hd : syscall.dispatch_syscall bst AR1 s2 a2 fl4_abi.syscall.SysSend ⦃ s3 _ =>
@@ -95,7 +95,7 @@ theorem cfg_placeG {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat}
       rw [dsp1, WP.spec_ok]
       exact P1
     refine WP.spec_bind hd ?_
-    rintro ⟨s3, a3⟩ ⟨⟨⟨Ub3, -, D3, -⟩, hRV3⟩, P3⟩
+    rintro ⟨s3, a3⟩ ⟨⟨⟨Ub3, -, D3, -⟩, hRV3⟩, P3⟩  -- audit:anon-ok destructuring
     refine WP.spec_bind (syscall.finish.osKeep hA a3 D3 hRV3) ?_
     rintro ⟨s', a''⟩ ⟨ko, ks⟩
     exact (WP.spec_ok _).2 (SysPlace.keepO P3 ko ks)
