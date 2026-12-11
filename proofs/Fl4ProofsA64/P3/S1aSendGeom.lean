@@ -20,16 +20,18 @@ local notation "RT" => (bwv RTb)
 local notation "TT" => (bwv (UTb + 4096))
 local notation "E" => (bwv (UTb + 8192))
 
-/-- **Where the words lie** (module docstring): every statement is about a state `y` that satisfies `Main8` at the main-line parameters. -/
-theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) y) :
+/-- **Where the words lie**, from the placement facts alone (module docstring). -/
+theorem send_geom_of {H : Heap} {y : BS} (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64)
+    (dRsc : MainDisj bst y RT TT (bwv SCb) (bwv RRb)) (dSc : MainDisj bst y RT TT (bwv UTb) (bwv RRb))
+    (ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) (bwv (IB : U64).val) RT TT (bwv RRb))
+    (ksCD : KsDisj (wa (bL.ksb y) layout.ks.CUR_DOMAIN) (bwv (IB : U64).val) RT TT (bwv RRb))
+    (tcbs : ∀ u ∈ H.tcbs, u = bwv (IB : U64).val ∨ u = RT ∨ u = TT) :
     (∀ b, b = sporA (bwv SCb) ∨ b = maxA (bwv UTb) ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN ∨
         b = wa (bL.ksb y) layout.ks.DOMAIN_TIME →
       Aligned b ∧ OutsideEpTcb E RT b ∧ (∀ K : U64, K.val < 4096 → b ≠ wa TT K) ∧
         (∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt y (bL.cpu y) o)) ∧
     (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ epHeadA E ∧ bL.nodeAt y (bL.cpu y) o ≠ epTSA E) ∧
     EpPlaced H.tcbs E := by
-  have hk : bL.ksb y = KB := M.ksb
-  have hc : bL.cpu y = 0#u64 := M.cpu0
   have vE : (E : U64).val = UTb + 8192 := bwv_val (by norm_num)
   have vS : (bwv SCb).val = SCb := vSC
   have vU : (bwv UTb).val = UTb := Wit.vUT
@@ -56,8 +58,8 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
     unfold epTSA layout.ep.TAIL_STATE
     rw [core.num.U64.wrapping_add_val_eq, vE]
     norm_num [U64.size_def, U64.numBits]
-  have hRT : TcbAddr RT := M.dRsc.tr
-  have hTT : TcbAddr TT := M.dRsc.tt
+  have hRT : TcbAddr RT := dRsc.tr
+  have hTT : TcbAddr TT := dRsc.tt
   have vSp : (sporA (bwv SCb)).val = SCb + 64 := by
     unfold sporA layout.sc.SPORADIC
     rw [core.num.U64.wrapping_add_val_eq, vS]
@@ -76,10 +78,10 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
     · rw [field_val hRT hK]; omega
     · rw [field_val hTT hK]; omega
   refine ⟨fun b hb => ?_, fun o ho => ?_, ?_⟩
-  · have sR := M.dRsc.scR
-    have sT := M.dRsc.scT
-    have uR := M.dSc.scR
-    have uT := M.dSc.scT
+  · have sR := dRsc.scR
+    have sT := dRsc.scT
+    have uR := dSc.scR
+    have uT := dSc.scT
     change (bwv SCb).val + 128 ≤ (RT : U64).val ∨ (RT : U64).val + 4096 ≤ (bwv SCb).val at sR
     change (bwv SCb).val + 128 ≤ (TT : U64).val ∨ (TT : U64).val + 4096 ≤ (bwv SCb).val at sT
     change (bwv UTb).val + 128 ≤ (RT : U64).val ∨ (RT : U64).val + 4096 ≤ (bwv UTb).val at uR
@@ -106,7 +108,7 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
         unfold Aligned; rw [vSp]
       have w := words (sporA (bwv SCb)) (Or.inl (by rw [vSp]; omega)) (by rw [vSp]; omega) (by rw [vSp]; omega)
       refine ⟨al, w.1, w.2, fun o ho => ev ?_⟩
-      have n := M.dRsc.nSc o ho
+      have n := dRsc.nSc o ho
       change _ < (bwv SCb).val ∨ (bwv SCb).val + 128 ≤ _ at n
       rw [vS] at n
       rw [vSp]; omega
@@ -114,12 +116,12 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
         unfold Aligned; rw [vMx]
       have w := words (maxA (bwv UTb)) (Or.inl (by rw [vMx]; omega)) (by rw [vMx]; omega) (by rw [vMx]; omega)
       refine ⟨al, w.1, w.2, fun o ho => ev ?_⟩
-      have n := M.dSc.nSc o ho
+      have n := dSc.nSc o ho
       change _ < (bwv UTb).val ∨ (bwv UTb).val + 128 ≤ _ at n
       rw [vU] at n
       rw [vMx]; omega
-    · exact ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN]) M.ksCD
-    · exact ks _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME]) M.ksDT
+    · exact ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN]) ksCD
+    · exact ks _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME]) ksDT
   · have n := nodeV o ho
     rw [kbv] at n
     exact ⟨ev (by rw [hHead, n]; omega), ev (by rw [hTS, n]; omega)⟩
@@ -128,7 +130,7 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
         fits := by rw [vE]; norm_num
         disj := fun u hu => ?_ }
     rw [vE]
-    rcases M.tcbs u hu with rfl | rfl | rfl
+    rcases tcbs u hu with rfl | rfl | rfl
     · show (bwv (IB : U64).val).val + 2 ^ 12 ≤ UTb + 8192 ∨ UTb + 8192 + 16 ≤ (bwv (IB : U64).val).val
       have vi : (bwv (IB : U64).val).val = (IB : U64).val := bwv_val (by rw [ibv]; norm_num)
       rw [vi, ibv]; norm_num
@@ -136,5 +138,15 @@ theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) 
       rw [vR]; norm_num
     · show (TT : U64).val + 2 ^ 12 ≤ UTb + 8192 ∨ UTb + 8192 + 16 ≤ (TT : U64).val
       rw [vT]; exact Or.inl (by norm_num)
+
+/-- **`send_geom_of` at a `Main8` state.** -/
+theorem send_geom {H : Heap} {sl : U64} {y5 y : BS} (M : Main8 H (mainP8 sl y5) y) :
+    (∀ b, b = sporA (bwv SCb) ∨ b = maxA (bwv UTb) ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN ∨
+        b = wa (bL.ksb y) layout.ks.DOMAIN_TIME →
+      Aligned b ∧ OutsideEpTcb E RT b ∧ (∀ K : U64, K.val < 4096 → b ≠ wa TT K) ∧
+        (∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt y (bL.cpu y) o)) ∧
+    (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ epHeadA E ∧ bL.nodeAt y (bL.cpu y) o ≠ epTSA E) ∧
+    EpPlaced H.tcbs E :=
+  send_geom_of M.ksb M.cpu0 M.dRsc M.dSc M.ksDT M.ksCD M.tcbs
 
 end Fl4ProofsA64.P3

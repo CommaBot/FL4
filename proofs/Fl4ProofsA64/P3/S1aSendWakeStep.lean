@@ -9,7 +9,7 @@ import Fl4ProofsA64.P1.S1aCSendEV
 P3 (aarch64, W36 slot 5): **`t`'s `SysSend` to the one receiver waiting on an endpoint as one step of the run relation** (`rc_send_step`, c3, mainline step 11).
 `t` stays current (`Running`), the receiver `r` gets the message registers, `MSG_INFO` and the badge, becomes `Running` and is the only thread of the `(cpu, 255)` ready queue; the endpoint is idle.
 
-Premises: **[P]** `clk : ClockStill`. The rest are the previous entry's exit state `E`, `SysPlace`, and word, capability and queue facts at `x`, the state after the entry prefix:
+Premises: **[P]** `clk : ClockStill`. The rest are the entry state `E` (an exit state after a user step), and word, capability and queue facts at `x`, the state after the entry prefix:
 `t`'s `RunCtx0` (at `s`), its registers' content (`cptr`, the message tag), the endpoint cap it invokes, `t`'s null IPC buffer cap, `EpWaiter` (what step 10 concludes), and that the SC and kernel-state words read lie outside the written objects.
 Not covered: extra caps, messages longer than four registers, a caller that donates (`Call`). No [S]/[J]. New file only.
 -/
@@ -57,9 +57,8 @@ theorem rc_send_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : N
     (hx : x = bL.wr s (Endp.regA t layout.reg.FAULT_IP)
       (core.num.U64.wrapping_sub (bL.mem s (regWA t layout.reg.NEXT_IP)) 4#u64))
     (clk : ClockStill (st := bst) AR1 a x)
-    -- the previous entry's exit
-    (E : S1aExitState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n0 ia ie K g.Ty s)
-    (Pz : SysPlace bst g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS s extra gslot)
+    -- the entry state after the user step
+    (E : S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n0 ia ie K g.Ty extra gslot s)
     -- the sender's SchedContext and the clock budget
     (htsc0 : tsc ≠ 0#u64) (hhi : bL.rhead x tsc = hi) (hamt : bL.mem x (raA tsc hi) = amt)
     (hbud : BudArchOK a x (fun mb => (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val ∧
@@ -252,9 +251,7 @@ theorem rc_send_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : N
     rw [ctx.cur, ctx.run]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
   -- the queue invariant after the decode, from the chain at the entry
   obtain ⟨Q3, R3, q3⟩ : ∃ Q3 R3, SchedQueuesInv bst g.H.tcbs g.Cs g.H.omega g.H s3 Q3 R3 := by
-    have ni : bL.idleW s ≠ bL.curW s := by rw [ctx.cur]; exact ctx.nidle
-    obtain ⟨⟨Ac, Ub, D⟩, -, hU, -, -, hRV⟩ := S1aExitState.user (extra := extra) (slot := gslot) (s' := s) E ni (W := ∅)
-      (by simp) ⟨rfl, rfl, fun _ _ _ => rfl⟩ Pz
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, -, -, hRV⟩ := E
     have H := syscall.prefix.addRv Wit2.ar1_total a D Pz hU hRV (Q := fun s2 a2 => s2 = x ∧ a2 = a1)
       (Q' := fun _ _ => ∃ Q3 R3, SchedQueuesInv bst g.H.tcbs g.Cs g.H.omega g.H s3 Q3 R3)
       (fun s2' a2' d Pz2 hU2 hRV2 hq => by
