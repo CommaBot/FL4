@@ -3724,3 +3724,6 @@ import Fl4ProofsA64.P3.S1aMainCfgStep
 import Fl4ProofsA64.P1.S1aActEntTcbSspAct
 import Fl4ProofsA64.P1.S1aActEntTcbSspArm
 import Fl4ProofsA64.P3.S1aMainSspStep
+import Fl4ProofsA64.P3.S1aMainRunBase
+import Fl4ProofsA64.P3.S1aMainRunBlk
+import Fl4ProofsA64.P3.S1aMainIdl
