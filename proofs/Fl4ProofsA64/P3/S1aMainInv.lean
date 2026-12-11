@@ -127,9 +127,6 @@ structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   cn0 : 0 < p.cn.val
   /-- the kernel-state block base is word-aligned (`ksb` is unchanged along the line; `DOMAIN_TIME`, `CUR_DOMAIN` are `ksb + 16`, `ksb + 8`) -/
   ksbAl : (bL.ksb y).val % 8 = 0
-  /-- the root TCB's address and its `+32` are canonical for `sxF` (boot facts; step 5 reads them) -/
-  hsx0 : sxF p.r = p.r
-  hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64
 
 /-- **The words and facts that step 3 (the Retype of the new TCB `t`) creates**: the new part. -/
 structure MainNew (H : Heap) (p : MainP) (y : BS) : Prop where
@@ -163,10 +160,10 @@ structure MainNew (H : Heap) (p : MainP) (y : BS) : Prop where
 /-- **The facts steps 4 to 7 read**, at the exit of step 3 (module docstring): `MainInv` = the old part and the new part. -/
 structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop extends MainOld H p y, MainNew H p y
 
-/-- **The values of the changing words at the exit of step 3** (the `MainP` fields `vMcp … vQ255`). -/
+/-- **The values of the changing words at the exit of step 3** (the `MainP` fields `vMcp … vQ255`). `vNxCn`, `vNxVs` are the *raw* words of the CDT successor fields of root slots 2 and 3 (they carry the MDB flag bits: `bwv (3 * P48b + RTb % P48b)` on the boot state); the successors they encode are `sxF vNxCn = r` and `sxF vNxVs = r + 32` (`BootMdb1.sx_rt0w`, `sx_rt1w`). Every other changing word is stored raw and equal to its parameter. -/
 def MainP.AtExit3 (p : MainP) : Prop :=
   p.vMcp = 0#u64 ∧ p.vSc = 0#u64 ∧ p.vScTcb = 0#u64 ∧ p.vS0a = 0#u64 ∧ p.vS0b = 0#u64 ∧ p.vS1a = 0#u64 ∧ p.vS1b = 0#u64 ∧
-    p.vNxCn = p.r ∧ p.vNxVs = wa p.r 32#u64 ∧ p.vState = sched.TS_INACTIVE ∧ p.vInq = 0#u64 ∧ p.vQ255 = 0#u64
+    sxF p.vNxCn = p.r ∧ sxF p.vNxVs = wa p.r 32#u64 ∧ p.vState = sched.TS_INACTIVE ∧ p.vInq = 0#u64 ∧ p.vQ255 = 0#u64
 
 /-- **The end of the main line**: the new thread is the current one and runs. -/
 def MainEnd (t : U64) (y : BS) : Prop := bL.curW y = t ∧ bL.mem y (stA t) = sched.TS_RUNNING
