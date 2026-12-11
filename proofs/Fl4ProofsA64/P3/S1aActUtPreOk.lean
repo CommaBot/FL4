@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.QueueDecUt
 import Fl4ProofsA64.P1.QueueUtRetype
+import Fl4ProofsA64.P1.S1aActUtReset0
 
 /-!
 P3 (aarch64, Wave 36 slot 1): **the Untyped Retype decode succeeds, from the words** (`untyped.retype.ok_nr`, `untyped.decode.okNR`; step P2 of the `Pre` form).
@@ -102,6 +103,69 @@ theorem untyped.decode.okNR (hA : P0.ArchTotal ar) {s : S} {extra : Aeneas.Std.A
   rw [hst]
   simp only [bind_ok]
   exact hrt
+
+/-- **`untyped.decode` of a free-index-0 RAM Untyped source (the reset is a no-op) succeeds**, given the values it reads and the checks it makes (module docstring). The conclusion names the state after the restart `s2`
+and the retype's result: the decode returns the retype's `Ok`. -/
+theorem untyped.decode.okR0 (hA : P0.ArchTotal ar) {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot ptr sb : U64} (a : A) (lbl len buf : U64)
+    (hlbl : lbl = fl4_abi.label.UntypedRetype) (hlen : ¬ len < 6#u64)
+    {x : U64} (hx : Array.index_usize extra 0#usize = ok x) (hx0 : x ≠ 0#u64)
+    {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    {nt us idx dep off win : U64}
+    (h0 : msg.syscall_arg st s ct buf 0#u64 = ok nt) (h1 : msg.syscall_arg st s ct buf 1#u64 = ok us)
+    (h2 : msg.syscall_arg st s ct buf 2#u64 = ok idx) (h3 : msg.syscall_arg st s ct buf 3#u64 = ok dep)
+    (h4 : msg.syscall_arg st s ct buf 4#u64 = ok off) (h5 : msg.syscall_arg st s ct buf 5#u64 = ok win)
+    (hnv : nt ≠ fl4_abi.consts.object.ArmVcpu) (hns : nt ≠ fl4_abi.consts.object.ArmStage2VSpace)
+    {val : U64} (ers : untyped.retype_size nt us = ok (core.result.Result.Ok val)) (hv64 : val.val < 64)
+    {dest : U64} (erd : untyped.retype_dest st s x idx dep off win = ok (core.result.Result.Ok dest))
+    (ere : untyped.ensure_empty_slots st s dest off (core.num.U64.wrapping_add off win) = ok (core.result.Result.Ok ()))
+    {v : Unit} (ern : cdt.ensure_no_children st s slot = ok (core.result.Result.Ok v))
+    {i2 i4 : U64} (e2 : (1#u64 <<< (sb &&& 63#u64) : Result U64) = ok i2)
+    (e4 : (core.num.U64.wrapping_sub i2 0#u64 >>> (val &&& 63#u64) : Result U64) = ok i4) (hwin : win.val ≤ i4.val)
+    {al : U64} (eal : untyped.align_up (core.num.U64.wrapping_add ptr 0#u64) val = ok al)
+    {s2 : S} (hst : sched.set_thread_state st s ct sched.TS_RESTART = ok s2)
+    (hc : obj.Slot.cap st slot s2 = ok (.Untyped ptr sb 0#u64 false)) :
+    ∃ (q : S) (a' : A), untyped.retype st ar s2 a slot false al nt us dest off win false = ok (core.result.Result.Ok (), q, a') ∧
+      untyped.decode st ar s a lbl len slot (.Untyped ptr sb 0#u64 false) buf extra = ok (core.result.Result.Ok (), q, a') := by
+  have hS : P0.StoreTotal st := L.total
+  obtain ⟨⟨r, q, a'⟩, hrt, hr⟩ := spec_exists_u (untyped.retype.ok_nr (st := st) hA s2 a slot al nt us dest off win false)
+  subst hr
+  refine ⟨q, a', hrt, ?_⟩  -- audit:anon-ok existential tuple (q, a', run, goal), not a record
+  unfold untyped.decode
+  subst hlbl
+  rw [if_neg (by simp)]
+  rw [if_neg hlen]
+  rw [hx]
+  simp only [obj.Slot.is_null, bind_ok]
+  rw [if_neg (by simpa using hx0)]
+  rw [hct]
+  simp only [bind_ok]
+  rw [h0, h1, h2, h3, h4, h5]
+  simp only [bind_ok]
+  rw [if_neg hnv, if_neg hns]
+  rw [ers]
+  simp only [irq_branch_ok, bind_ok]
+  rw [erd]
+  simp only [irq_branch_ok, bind_ok, lift]
+  rw [ere]
+  simp only [irq_branch_ok, bind_ok, untyped.as_untyped]
+  rw [ern]
+  simp only [bind_ok, uncurry_apply_pair, lift]
+  rw [e2]
+  simp only [bind_ok, lift]
+  rw [e4]
+  simp only [bind_ok]
+  have h64 : (64#u64 : U64).val = 64 := rfl
+  rw [if_neg (by rw [UScalar.lt_equiv]; omega)]
+  rw [if_neg (by rw [ge_iff_le, UScalar.le_equiv]; omega)]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [eal]
+  simp only [bind_ok]
+  rw [hst]
+  simp only [bind_ok]
+  rw [untyped.retype.reset0 st ar s2 a slot hc]
+  exact hrt
+
 
 end
 

@@ -1,0 +1,73 @@
+import Fl4ProofsA64.P3.S1aActUtPreDefs
+import Fl4ProofsA64.P1.S1aActCloseK
+import Fl4ProofsA64.P1.S1aActUtDecFr0
+import Fl4ProofsA64.P3.UtRetVcpuA
+import Fl4ProofsA64.P3.S1aBudArch
+
+/-!
+P3 (aarch64, W36 slot 1): **the statement of main-line step 3, the Retype of a Thread (TCB) into root slot `1001`** (`Step3Stmt`; the `Post_3` bundle `Post3`, the write set `W3`).
+
+`Step3Stmt` is the *form* of the step-3 leaf (S4's assembly interface `w36-assembly-iface.md` §1), as a `Prop`: at a `RunCtx` state `s` (the state after the user step) whose chain is an entry state of `g` (`S1aEntryState`), with the message and target facts `TcbMsg` / `TcbTgt`, the arch clock and the budget words,
+the entry is one step of the run relation that **may change the quantities** (`S1aStepG … g s g' y`), the call returns `y`, the words it writes lie in the explicit set `W3` (no existential), `RunCtx` holds at `y` over the grown set of TCBs, and `Post3` holds.
+
+* `W3 s c cn UT t H`: the restart's words (`STATE` of the invoking thread, `SCHED_ACTION`), the creation's word-level footprint `RFw'` (source slot `cn + 32·53`, its old successor, the destination slot `cn + 32·1001`, the object window `[t, t + 2^12)`, the debug chain words), the prefix's `FAULT_IP` register word and `finish`'s five scheduler words (`SchedResW`).
+* `Post3 … y`: slot `1001` holds `Thread t`; `g'.H` is `g.H` plus the TCB `t`; `g'.OS` contains slot `1001`; `t` is a TCB address inside the Untyped (`UT + nfi ≤ t`, `t + 2^12 ≤ UT + 2^20`); the new TCB's window words (`WinT`) and zero words (`TcbInit0`) at `y`; its `domain` word is the `CUR_DOMAIN` word (`t + 3432`); slot `53` is `Untyped UT 20 (t + 2^12 - UT) false`; `SysPlace` over `g'` at `y` (`Send`); `ksb` / `cpu` unchanged.
+
+Premises: none (definitions only; the statement is the leaf's obligation). New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit
+
+noncomputable section
+
+open Fl4ProofsA64.P3.Wit2 (WA AR1)
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-- **The destination slot `cn + 32·1001` and the source slot `cn + 32·53`** (as `TcbMsg` / `TcbTgt` write them). -/
+abbrev tcbDst (cn : U64) : U64 := wa cn (core.num.U64.wrapping_mul 1001#u64 32#u64)
+abbrev tcbSrc (cn : U64) : U64 := wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)
+
+/-- **The words step 3 may write** (module docstring): no existential, a function of the entry state `s`, the invoking thread `c`, the CNode `cn`, the Untyped `UT`, the new TCB `t` and the heap `H`. -/
+def W3 (s : BS) (c cn t : U64) (H : Heap) (b : U64) : Prop :=
+  b = stA c ∨ b = bL.nodeAt s (bL.cpu s) layout.node.SCHED_ACTION ∨ b = Endp.regA c layout.reg.FAULT_IP ∨
+  SchedResW s b ∨
+  RFw' bst H (bL.wr s (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn) (nxA bst (bL.wr s (stA c) sched.TS_RESTART) (tcbSrc cn))
+    t 12#u64 (fun _ => tcbDst cn) 1 b
+
+/-- **The facts about the exit state of step 3** (module docstring). -/
+structure Post3 (g g' : S1aG BS) (s y : BS) (extra : Aeneas.Std.Array obj.Slot 3#usize) (cn UT nfi t : U64) : Prop where
+  cap : capA bst y (tcbDst cn) = .Thread t
+  heap : g'.H t = some .tcb ∧ g'.H.tcbs = insert t g.H.tcbs ∧ (∀ x, x ≠ t → g'.H x = g.H x)
+  os : tcbDst cn ∈ g'.OS
+  addr : TcbAddr t ∧ UT.val + nfi.val ≤ t.val ∧ t.val + 2 ^ 12 ≤ UT.val + 2 ^ 20
+  win : WinT bst y t 12#u64 1
+  zero : TcbInit0 bst y t
+  dom : bL.mem y (wa t 3432#u64) = bL.mem y (wa (bL.ksb y) 8#u64)
+  src : capA bst y (tcbSrc cn) = .Untyped UT 20#u64 (core.num.U64.wrapping_sub (wa t 4096#u64) UT) false
+  place : SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y extra (tcbSrc cn)
+  keep : bL.ksb y = bL.ksb s ∧ bL.cpu y = bL.cpu s
+
+/-- **The form of the step-3 leaf** (module docstring; S4's `w36-assembly-iface.md` §1). The budget premises are the unified ones (`BudArchOK`, S1aBudArch): the clock return as antecedent, the head refill's amount, `CONSUMED ≤ amt` and `min_budget ≤ amt − CONSUMED`. -/
+def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
+  ∀ {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
+    {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
+    S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s →
+    RunCtx bst T c sc cn ib s → T = g.H.tcbs → cn.val + 32 * 8192 ≤ 2 ^ 64 →
+    TcbMsg (rcPre s c) c cn ib UT nfi → TcbTgt (rcPre s c) cn UT nfi t →
+    ClockStill (st := bst) AR1 a (rcPre s c) → bL.rhead (rcPre s c) sc = hi →
+    bL.mem (rcPre s c) (raA sc hi) = amt →
+    BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
+    ∃ (g' : S1aG BS) (y : BS) (a' : WA),
+      S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
+      syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
+      WritesIn bst (rcPre s c) y (W3 s c cn t g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
+      Post3 g g' s y extra cn UT nfi t
+
+end
+
+end Fl4ProofsA64.P3
