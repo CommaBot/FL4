@@ -6,10 +6,10 @@ P3 (aarch64, W36 slot 2): **steps 4 and 5 of the main line from `MainInv`** (**`
 user step and the `TCBConfigure` entry. The step-5 premises are the step-3 facts of `MainInv`, carried over step 4 by
 its write set.
 
-Premises: those of `main_step4`; [P] none new; [g] `hbo`/`hAp` for the step-5 registers, `hOS4` (what step 4 writes is
-off every `OS` slot), `hsx0`/`hsx1` (the root TCB's slot
-addresses are canonical); the two cap encodings `hE0`/`hE1`. The premises are not shown satisfiable together **[V?]**.
-No [S]/[J]. New file only.
+Premises: [P] `hP`, `hclk` (`ClockStill` at the step-3 exit state); [W] `hbud` (`BudArchOK`); [g] `UsrApart` and `SspWOS` (user
+words apart); `hsx0`/`hsx1` (the root TCB's slot addresses are canonical; to move into `MainInv`); the two cap encodings
+`hE0`/`hE1`; step-3 exit facts not in `MainInv`: `RunCtx`, `SysPlace` (any `extra slot`), `ib ≠ 0`, `t ≠ 0`, `mcp ≤ 255`.
+The premises are not shown satisfiable together **[V?]**. No [S]/[J]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -60,21 +60,33 @@ theorem notUsrAW5 {r ib a : U64} (hT : TcbAddr r) (hb : ∀ q ∈ bl4 ib, q.1 �
     omega
 
 set_option maxHeartbeats 4000000 in
+/-- **[g] The user words are apart** (module docstring): the buffer words are in a user page and off every region the
+steps read, and the words of the two user steps are off every `OS` slot. -/
+structure UsrApart (g1 : S1aG BS) (p : MainP) (y : BS) (ib mcp : U64) : Prop where
+  page : UsrPage g1 y (bl4 ib)
+  off : ∀ q ∈ bl4 ib, BufOff p y q.1
+  os : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b ∨ UsrAW (bl5 ib) rl5 p.r b →
+    ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32)
+
+/-- **[g] The step-4 system call writes off every `OS` slot.** This is not a fact about user pages: it says the words
+the step-4 `TCBSetSchedParams` writes (the SC words of `SspW`) are not in any `OS` slot. It is to be derived from the
+exit chain (the SC words are not `OS` slots); it is **not derived yet**, and, like `UsrApart`, it must be discharged
+before the segment enters a PR. -/
+structure SspWOS (g1 : S1aG BS) (p : MainP) (y : BS) (ib mcp : U64) : Prop where
+  os : ∀ b, SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b →
+    ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32)
+
 /-- **Steps 4 and 5 of the main line** (module docstring). -/
 theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {gslot : U64} {g g1 : S1aG BS} {s y : BS} (p : MainP) {ib mcp w0 w1 v0 v1 : U64}
     (prev : S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y)
     (exit : S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y)
     (R : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib y) (inv : MainInv g1.H p y)
-    (hP : ∃ hPl : ArchPlat AR1, n0 = hPl.ipa) (a : WA) (hclk : ∃ a1, AR1.now a = ok (p.now, a1))
-    (hbud : ∀ a1 mb, AR1.now a = ok (p.now, a1) → sporadic.min_budget AR1 a1 = ok mb → mb.val ≤ p.hA.val)
+    (hP : ∃ hPl : ArchPlat AR1, n0 = hPl.ipa) (a : WA) (hclk : ClockStill (st := bst) AR1 a y)
+    (hbud : BudArchOK a y (fun mb => mb.val ≤ p.hA.val))
     (hib : ib ≠ 0#u64) (ht0 : p.t ≠ 0#u64) (hmcp : mcp.val ≤ 255)
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
-    (hUP : UsrPage g1 y (bl4 ib)) (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1)
-    (hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
-    (hOS4 : ∀ b, SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b →
-      ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
-    (hAp5 : ∀ b, UsrAW (bl5 ib) rl5 p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
+    (U : UsrApart g1 p y ib mcp) (V : SspWOS g1 p y ib mcp)
     (hsx0 : sxF p.r = p.r) (hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64)
     (hE0 : capability.Cap.encode (.CNode p.cp p.crg p.cg p.cd) = ok (w0, w1))
     (hE1 : capability.Cap.encode (.Pml4 p.vq true p.vm) = ok (v0, v1)) :
@@ -94,6 +106,19 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
           SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∧
         WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
           CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b) := by
+  have hUP := U.page
+  have hbo := U.off
+  have hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
+    fun b h => U.os b (Or.inl h)
+  have hAp5 : ∀ b, UsrAW (bl5 ib) rl5 p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
+    fun b h => U.os b (Or.inr h)
+  have hOS4 : ∀ b, SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b →
+      ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) := fun b h => V.os b h
+  have hclk' : ∃ a1, AR1.now a = ok (p.now, a1) := by
+    obtain ⟨a1, hn⟩ := hclk
+    exact ⟨a1, by rw [← inv.curTime]; exact hn⟩
+  have hbud' : ∀ a1 mb, AR1.now a = ok (p.now, a1) → sporadic.min_budget AR1 a1 = ok mb → mb.val ≤ p.hA.val :=
+    fun a1 mb hn hm => hbud a1 (by rw [← inv.curTime] at hn; exact hn) mb hm
   have hra : Aligned (raA p.rsc p.hi) ∧ (∀ q ∈ bl4 ib, q.1 ≠ raA p.rsc p.hi) ∧
       (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ raA p.rsc p.hi) := by
     have h := raHead_in inv
@@ -341,7 +366,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
       show bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CUR_TIME) = p.now
       rw [en, nw _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])]
       exact hnT
-    obtain ⟨a1, hn⟩ := hclk
+    obtain ⟨a1, hn⟩ := hclk'
     exact ⟨⟨a1, by rw [e]; exact hn⟩, e, hcons⟩
   obtain ⟨clk, hnow, hcons⟩ := clk
   have hhi : bL.rhead x p.rsc = p.hi := by
@@ -356,7 +381,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
   have hbudx : BudArchOK a x (fun mb => (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ p.hA.val ∧
       mb.val ≤ p.hA.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val) := fun a1 hn mb hmb => by
     rw [hnow] at hn
-    have := hbud a1 mb hn hmb
+    have := hbud' a1 mb hn hmb
     rw [hcons]
     exact ⟨by simp, by simpa using this⟩
   have eM : (wa p.rsc layout.sc.REFILL_MAX).val = p.rsc.val + 72 := waL _ _ 72 (by simp [layout.sc.REFILL_MAX]) (by omega)

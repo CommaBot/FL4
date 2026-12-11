@@ -8,7 +8,7 @@ P3 (aarch64, W36 slot 2): **step 4 of the main line from `MainInv`** (**`main_st
 step-3 exit state `y` with `MainInv H p y`, the user step and the `SetSchedParams` entry extend the run.
 The user step writes the three extra-cap words of the IPC buffer (`bl4`) and the registers (`rl4`).
 
-Premises: [P] `hP` (`ArchPlat`), `hclk` (the arch clock reads `CUR_TIME`); [W] `hbud` (the root SC's head covers the minimal budget);
+Premises: [P] `hP` (`ArchPlat`), `hclk` (`ClockStill`); [W] `hbud` (`BudArchOK`: the root SC's head covers the minimal budget);
 [g] `hUP`, `hbo`, `hAp` (the buffer words are in a user page, off every region the step reads and off every `OS` slot);
 step-3 exit facts not in `MainInv`: `RunCtx`, `SysPlace`, `ib ≠ 0`, `t ≠ 0`. The premises are not shown satisfiable together on one state **[V?]**.
 No [S]/[J]. New file only.
@@ -88,8 +88,8 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (prev : S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y)
     (exit : S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y)
     (R : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib y) (inv : MainInv g1.H p y)
-    (hP : ∃ hPl : ArchPlat AR1, n0 = hPl.ipa) (a : WA) (hclk : ∃ a1, AR1.now a = ok (p.now, a1))
-    (hbud : ∀ a1 mb, AR1.now a = ok (p.now, a1) → sporadic.min_budget AR1 a1 = ok mb → mb.val ≤ p.hA.val)
+    (hP : ∃ hPl : ArchPlat AR1, n0 = hPl.ipa) (a : WA) (hclk : ClockStill (st := bst) AR1 a y)
+    (hbud : BudArchOK a y (fun mb => mb.val ≤ p.hA.val))
     (hib : ib ≠ 0#u64) (ht0 : p.t ≠ 0#u64) (hmcp : mcp.val ≤ 255)
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
     (hUP : UsrPage g1 y (bl4 ib)) (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1)
@@ -103,6 +103,11 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       bL.mem y' (wa p.t 3440#u64) = mcp ∧ bL.mem y' (prioA p.t) = 255#u64 ∧ bL.mem y' (scA p.t) = p.sc ∧
       bL.mem y' (scTcbA p.sc) = p.t ∧ bL.mem y' (stA p.t) = sched.TS_INACTIVE ∧
       bL.mem y' (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 := by
+  have hclk' : ∃ a1, AR1.now a = ok (p.now, a1) := by
+    obtain ⟨a1, hn⟩ := hclk
+    exact ⟨a1, by rw [← inv.curTime]; exact hn⟩
+  have hbud' : ∀ a1 mb, AR1.now a = ok (p.now, a1) → sporadic.min_budget AR1 a1 = ok mb → mb.val ≤ p.hA.val :=
+    fun a1 mb hn hm => hbud a1 (by rw [← inv.curTime] at hn; exact hn) mb hm
   have M := inv.dRsc
   have hr := M.tr
   have ht := M.tt
@@ -231,7 +236,7 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     rw [capA_eq, (slotK k hk8).1, h]
   -- the step-4 premises at `x`
   have clk : ClockStill (st := bst) AR1 a x := by
-    obtain ⟨a1, hn⟩ := hclk
+    obtain ⟨a1, hn⟩ := hclk'
     refine ⟨a1, ?_⟩
     have e : bL.mem x (bL.nodeA x layout.node.CUR_TIME) = p.now := by
       show bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CUR_TIME) = p.now
@@ -255,7 +260,7 @@ theorem main_step4 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       rw [en, nw _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])]
       exact inv.curTime
     rw [e] at hn
-    have := hbud a1 mb hn hmb
+    have := hbud' a1 mb hn hmb
     rw [hcons]
     exact ⟨by simp, by simpa using this⟩
   have hrm : bL.mem x (wa p.rsc layout.sc.REFILL_MAX) ≠ 0#u64 := by
