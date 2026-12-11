@@ -67,7 +67,8 @@ theorem utRetype_run_sc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧
       (number = fl4_abi.syscall.SysSend →
         SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra (bwv (RRb + 32 * 53))) ∧
-      g'.OS = w1OS KB IB 1 := by
+      g'.OS = w1OS KB IB 1 ∧
+      g'.H.tcbs = (utG r mt sl uw Re bits Pp).H.tcbs := by
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, hus, absent, ep, ne, frame, hg, hrun, facts, hbud, e,
     run, exit, place, osEq⟩ := utRetype_runN ut_pin_sc (rtFam_sc (mt := mt) (uw := uw) O hsl hr a) O OU U hsl hr Re bits n a ha number hn
   have five' : nt.val = 5 := by simpa using five
@@ -83,7 +84,7 @@ theorem utRetype_run_sc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [this, us7]
   have usE : us = 7#u64 := UScalar.eq_of_val_eq (by simpa using us7)
   refine ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five', us7, hA, hw, absent, hker, ⟨7, hker⟩,
-    by rw [Heap.scBits_eq hker], frame, hg, hrun, ?_, ?_, ?_, hbud, e, run, exit, place, ?_⟩
+    by rw [Heap.scBits_eq hker], frame, hg, hrun, ?_, ?_, ?_, hbud, e, run, exit, place, ?_, ?_⟩
   · rw [hcap, five', usE]
     simp [newCapA]
   · rw [hg]
@@ -92,6 +93,13 @@ theorem utRetype_run_sc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     exact hzero (by simp [WKA, five']) b hb h1 (by rw [hz]; exact h2)
   · rw [hg]
     exact osEq five'
+  · ext t
+    show g'.H t = some .tcb ↔ (utG r mt sl uw Re bits Pp).H t = some .tcb
+    by_cases ht : t = bwv UTb
+    · subst ht
+      rw [hker, absent]
+      simp
+    · rw [frame t ht]
 
 end
 

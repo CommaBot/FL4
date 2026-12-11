@@ -78,7 +78,12 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
       NodePlaced bst (HK).tcbs y (bL.cpu y) ∧ RT ∈ (HK).tcbs ∧ TcbAddr RT ∧
       capA bst y (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 ∧
       (∀ K : U64, 224 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3584 →
-        bL.mem y (wa RT K) = bL.mem (witSuN 5#u64 7#u64 r wNow mt sl uw) (wa RT K)) := by
+        bL.mem y (wa RT K) = bL.mem (witSuN 5#u64 7#u64 r wNow mt sl uw) (wa RT K)) ∧
+      -- the decode's end state `q` and the transport of the source slot's cap from `q` to `y`
+      ∃ (q : BS) (ad : WA),
+        untyped.decode bst AR1 (witSuN 5#u64 7#u64 r wNow mt sl uw) a1 1#u64 6#u64 (bwv (RRb + 32 * 53))
+          (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, ad) ∧
+        capA bst y (bwv (RRb + 32 * 53)) = capA bst q (bwv (RRb + 32 * 53)) := by
   set s : BS := witSuN 5#u64 7#u64 r wNow mt sl uw with hs
   obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.retypeN 5#u64 7#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   -- the decode, its creation record and the chain at its end
@@ -590,7 +595,8 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   refine ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, (FX.curM wY).trans curX, ?_, ?_, look, rootY,
     wY.1.trans (wX.1.trans kq), wY.2.1.trans (wX.2.1.trans cq), ⟨?_, ?_, ?_, ?_, ?_, q, a2, run, wX, curX, actX, stX,
       (fldX 3472#u64 (by simp) (by simp) (by simp)).trans yq, (fldX 3464#u64 (by simp) (by simp) (by simp)).trans scq,
-      (fldX 3592#u64 (by simp) (by simp) (by simp)).trans inqq⟩, winY, e3, capE, cap2y, ibY, idleX, plY, hcT, ht, cap1000y, tcbSame⟩
+      (fldX 3592#u64 (by simp) (by simp) (by simp)).trans inqq⟩, winY, e3, capE, cap2y, ibY, idleX, plY, hcT, ht, cap1000y, tcbSame,
+    q, a2, run, atY _ (inSl _ mem53)⟩
   · rw [stA_eq]
     exact (FX.tcbM wY hct (K := 3328#u64) (by simp) (by simp)).trans (by rw [← stA_eq]; exact stX)
   · exact (FX.tcbM wY hct (K := 3456#u64) (by simp) (by simp)).trans
