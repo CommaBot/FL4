@@ -51,6 +51,14 @@ structure Post3 (g g' : S1aG BS) (s y : BS) (extra : Aeneas.Std.Array obj.Slot 3
   nxOS : nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf) ≠ 0#u64 →
     nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf) ∈ g.OS
 
+/-- **The conclusion of step 3** (the witnesses `g'`, `y`, `a'` are parameters): one entry of the run relation from `g` to `g'`, the call returning `y`, the write set `W3`, `RunCtx` over the grown set of TCBs and `Post3`. -/
+def Step3Post (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) (g g' : S1aG BS)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot c sc cn ib UT nfi t : U64) (cf : Tcb3Cfg) (s y : BS) (a a' : WA) : Prop :=
+  S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
+  syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
+  WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
+  Post3 g g' s y extra c cn UT nfi t cf
+
 /-- **The form of the step-3 leaf** (module docstring; S4's `w36-assembly-iface.md` §1). The budget premises are the unified ones (`BudArchOK`, S1aBudArch): the clock return as antecedent, the head refill's amount, `CONSUMED ≤ amt` and `min_budget ≤ amt − CONSUMED`. -/
 def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
   ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
@@ -67,10 +75,7 @@ def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K :
     extra = rcExtra (tcbExt cn cf) → slot = tcbSrc cn cf →
     bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 →
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
-      S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
-      syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
-      WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
-      Post3 g g' s y extra c cn UT nfi t cf
+      Step3Post Kt Re KLv n ia ie K g g' extra slot c sc cn ib UT nfi t cf s y a a'
 
 end
 

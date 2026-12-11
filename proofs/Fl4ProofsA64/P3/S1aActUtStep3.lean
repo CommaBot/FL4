@@ -57,7 +57,17 @@ def tcbG (g : S1aG BS) (H' : Heap) (q : BS) (t : U64) : S1aG BS :=
     H := H', OS := s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64,
     Hr := HvRt bst (s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64) q, U := rtUserSet g.U t 1#u64 0#u64 1#u64 }
 
-/-- **`Step3Stmt` with the explicit form of `g'`** (module docstring). `q` is the end state of the retype's `untyped.decode` after `budget_ok` (arch `a1`), `H'` the creation's heap (`Post3.heap`). -/
+/-- **`Step3Post` with the explicit form of `g'`**: `q` is the end state of the retype's `untyped.decode` after `budget_ok` (arch `a1`), `H'` the creation's heap (`Post3.heap`). -/
+def Step3PostG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) (g g' : S1aG BS)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot c sc cn ib UT nfi t : U64) (cf : Tcb3Cfg) (s y : BS) (a a' : WA)
+    (q : BS) (H' : Heap) (a1 ad : WA) : Prop :=
+  Step3Post Kt Re KLv n ia ie K g g' extra slot c sc cn ib UT nfi t cf s y a a' ∧
+  syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+  untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+    (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
+  g' = tcbG g H' q t
+
+/-- **`Step3Stmt` with the explicit form of `g'`** (`Step3PostG`). -/
 def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
   ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
     {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
@@ -72,16 +82,8 @@ def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K 
     TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) →
     extra = rcExtra (tcbExt cn cf) → slot = tcbSrc cn cf →
     bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 →
-    ∃ (g' : S1aG BS) (y : BS) (a' : WA),
-      S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
-      syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
-      WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
-      Post3 g g' s y extra c cn UT nfi t cf ∧
-      ∃ (q : BS) (H' : Heap) (a1 ad : WA),
-        syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
-        untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
-          (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
-        g' = tcbG g H' q t
+    ∃ (g' : S1aG BS) (y : BS) (a' : WA) (q : BS) (H' : Heap) (a1 ad : WA),
+      Step3PostG Kt Re KLv n ia ie K g g' extra slot c sc cn ib UT nfi t cf s y a a' q H' a1 ad
 
 /-- **Main-line step 3, the Retype of a Thread, with `g' = tcbG g H' q t`** (module docstring). -/
 theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
@@ -199,7 +201,7 @@ theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Na
   have RG : RunCtx bst (insert t g.H.tcbs) c sc cn ib y :=
     Rg'.grow (Set.subset_insert _ _) np
   have hsub : (insert t g.H.tcbs) = H'.tcbs := htcbs.symm
-  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', _, _, hb, hdec, rfl⟩ -- audit:anon-ok ∃/∧, no structure
+  refine ⟨_, y, a', q', H', _, _, ⟨step, esys, wW, ?_, ?_⟩, hb, hdec, rfl⟩ -- audit:anon-ok ∃/∧, no structure
   · show RunCtx bst H'.tcbs c sc cn ib y
     rw [← hsub]; exact RG
   · have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV hook (cptr := cf.k) ⟨rfl, rfl⟩ rfl
@@ -223,9 +225,9 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
     Step3Stmt Kt Re KLv n ia ie K := by
   unfold Step3Stmt
   intro cf g extra slot T c sc cn ib UT nfi t hi amt s a E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
-  obtain ⟨g', y, a', st, es, w, r, p, -⟩ :=
+  obtain ⟨g', y, a', -, -, -, -, h, -⟩ :=
     step3_leaf_g Kt Re KLv n ia ie K E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
-  exact ⟨g', y, a', st, es, w, r, p⟩
+  exact ⟨g', y, a', h⟩
 
 end
 
