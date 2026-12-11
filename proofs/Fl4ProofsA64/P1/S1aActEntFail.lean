@@ -53,7 +53,7 @@ theorem vcpu.stall_vcpu.stayCD (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub
     have a2 := hCs _ q.cur
     apply UScalar.eq_of_val_eq; omega
   have eR : vcpu.RUN_CALLER = 24#u64 := by unfold vcpu.RUN_CALLER; rfl
-  have st1 : ∀ t ∈ H.tcbs, ∀ b : A, smp.remote_tcb_stall st ar s b t = ok (s, b) := fun t ht b => by
+  have st1 : ∀ t ∈ H.tcbs, ∀ b : A, smp.remote_tcb_stall st ar s b t = ok (s, b) := fun t ht b => by -- audit:sat-ok 证明内部 have（非前提），guard t ∈ H.tcbs，由链不变量当场证出
     refine Fl4ProofsA64.P3.stall_localA b (q.tcbs t ht) (eqc _ (q.aff t ht)) fun w hw hw0 => ?_
     have hwV : w ∈ Vc := by
       rcases D.I.vty.bnd t ht with h | h <;> rw [hw] at h
