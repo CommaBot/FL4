@@ -4,7 +4,7 @@ import Fl4ProofsA64.P1.S1aActUtInvRun
 /-!
 P1 (aarch64, Wave 36 slot 5 for slot 1): **the creation of a Thread (`new_type = 1`), second batch**: the grown VSpace sets, `VcTy`, the cap-local invariants and `RunVcpuInv` (`S1aActUtRtG2` is S1's first part, `S1aActUtRtG2A` the creation-end facts).
 
-* `s1aRtPt_tcb` / `s1aRtTb_tcb` / `s1aRtLv_tcb`: a Thread creation adds no table (the sets are the old ones; the proofs are `S1aActUtRtG1`'s `_sc` ones with `nt = 1`).
+* `s1aRtPt_tcb` / `s1aRtTb_tcb` / `s1aRtLv_tcb`: a Thread creation adds no table (the sets are the old ones; instances of `S1aActUtRtG1`'s `s1aRtPt_gen` / `s1aRtTb_gen` / `s1aRtLv_gen`).
 * `UtEnd.eps_tcb`, `VcTy.heap_tcb`, `VcTy.grow_tcb`: `VcTy` over the grown heap; the new TCBs' `BOUND_VCPU` / `RUN_VCPU` words are zero (`hz`, from `factsNR` / `utRetype_vcpu0A`).
 * `S1aRtIn.frUb_tcb`, `S1aRtIn.vcCap_tcb`: the new caps are Threads, so `FrUb` and `VcCap` are kept.
 * `S1aRtEnd.rvi_tcb`: `RunVcpuInv` over the grown TCB set (a new TCB's `RUN_VCPU` is zero).
@@ -26,58 +26,20 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
 section growset
 variable {Pt Tb : Set U64} {aligned nt us win : U64}
 
-theorem s1aNewT_tcb {kind : Nat} (hnt : nt.val = 1) (hk : kind = 8 ∨ kind = 14) :
-    s1aNewT aligned nt us win kind = ∅ := by
-  ext t
-  simp only [s1aNewT, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
-  rintro ⟨h, -⟩
-  omega
-
 /-- **`s1aRtPt` is `Pt` (Thread creation).** -/
 theorem s1aRtPt_tcb (hnt : nt.val = 1) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val) :
-    s1aRtPt Pt lo hi aligned nt us win = Pt := by
-  have h8 := s1aNewT_tcb (aligned := aligned) (us := us) (win := win) hnt (Or.inl rfl)
-  have h14 := s1aNewT_tcb (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
-  have hP : NewPt nt aligned us win = ∅ := by
-    ext t
-    simp only [NewPt, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨h, -⟩
-    omega
-  have hE : NewEpt nt aligned us win = ∅ := by
-    ext t
-    simp only [NewEpt, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
-    rintro ⟨h, -⟩
-    omega
-  have hG : ∀ (A : Set U64) (f : U64 → Nat), A = ∅ → Gran A f = ∅ := by
-    intro A f e
-    subst e
-    ext t
-    simp [Gran]
-  have off : PtOffR Pt lo hi = Pt := by
-    ext p
-    exact ⟨fun h => h.1, fun h => ⟨h, hoff p h⟩⟩
-  unfold s1aRtPt
-  rw [h8, h14, hP, hG _ _ hE, hG _ _ rfl, off]
-  simp
+    s1aRtPt Pt lo hi aligned nt us win = Pt :=
+  s1aRtPt_gen (by omega) hoff
 
 /-- **`s1aRtTb` is `Tb` (Thread creation).** -/
 theorem s1aRtTb_tcb (hnt : nt.val = 1) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val)
-    (htb : Tb ⊆ Pt) : s1aRtTb Tb Pt lo hi aligned nt us win = Tb := by
-  have h14 := s1aNewT_tcb (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
-  unfold s1aRtTb
-  rw [h14]
-  ext t
-  simp only [Set.mem_union, Set.mem_setOf_eq, Set.mem_empty_iff_false, or_false]
-  exact ⟨fun h => h.1, fun h => ⟨h, htb h, hoff t (htb h)⟩⟩
+    (htb : Tb ⊆ Pt) : s1aRtTb Tb Pt lo hi aligned nt us win = Tb :=
+  s1aRtTb_gen (by omega) hoff htb
 
 /-- **`s1aRtLv` is `Lv` (Thread creation).** -/
 theorem s1aRtLv_tcb {Lv : U64 → Nat} (hnt : nt.val = 1) :
-    s1aRtLv Lv aligned nt us win = Lv := by
-  have h14 := s1aNewT_tcb (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
-  funext t
-  unfold s1aRtLv
-  rw [h14]
-  simp
+    s1aRtLv Lv aligned nt us win = Lv :=
+  s1aRtLv_gen (by omega)
 
 end growset
 
