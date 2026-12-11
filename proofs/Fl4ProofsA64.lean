@@ -3822,3 +3822,5 @@ import Fl4ProofsA64.P3.S1aSendWakeFin
 import Fl4ProofsA64.P3.S1aSendWakeStep
 import Fl4ProofsA64.P3.S1aMain8Keep
 import Fl4ProofsA64.P3.S1aSendGeom
+import Fl4ProofsA64.P3.S1aMainSeg8
+import Fl4ProofsA64.P3.S1aPin8Keep
