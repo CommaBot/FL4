@@ -216,7 +216,7 @@ theorem tcb_ret {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
       rw [hnfi, hz, one]
       -- the object ends below `2^64`: it lies in the source Untyped, which lies in the kernel window
       have fit64 : t.val + 4096 < 2 ^ 64 := by
-        have h1 := G.fits
+        have h1 : t.val + 4096 ≤ UT.val + 2 ^ cf.sb.val := G.fits
         have h2 := G.win.2
         rw [layout.PPTR_BASE.val_eq] at h2
         omega
