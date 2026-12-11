@@ -167,6 +167,69 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
     rw [h, vdp] at e
     omega
 
+/-- **C2: the new thread's words and the two slots pass the tail `q → y`** (module docstring). -/
+theorem tcb_post_y {H : Heap} {c sc cn t nx UT nfi : U64} {s q y : BS}
+    (Gm : TcbGeom (rcPre s c) H c sc cn t nx)
+    (win : WinT bst q t 12#u64 1) (zero : TcbInit0 bst q t)
+    (src : capA bst q (tcbSrc cn) = .Untyped UT 20#u64 (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false)
+    (cap : capA bst q (tcbDst cn) = .Thread t)
+    (tail : WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b)) :
+    WinT bst y t 12#u64 1 ∧ TcbInit0 bst y t ∧
+    capA bst y (tcbSrc cn) = .Untyped UT 20#u64 (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false ∧
+    capA bst y (tcbDst cn) = .Thread t := by
+  have hc := Gm.tc
+  have hcf := hc.fits
+  have hca' : c.val % 4096 = 0 := by simpa using hc.align
+  have tta : t.val % 4096 = 0 := by simpa using Gm.tt.align
+  have cnF := Gm.cnFit
+  have cnA := Gm.cnAl
+  have vst := vStA hc
+  have keep : ∀ b : U64, Aligned b → ((t.val ≤ b.val ∧ b.val < t.val + 4096) ∨ (cn.val ≤ b.val ∧ b.val < cn.val + 2 ^ 18)) →
+      bL.mem y b = bL.mem q b := by
+    intro b ab hb
+    refine tail.2.2 b ab ?_
+    have nodeOut : ∀ o : U64, o.val < 4288 → b = bL.nodeA (rcPre s c) o → False := fun o ho e => by
+      have e2 : b = bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) o := e
+      have n1 := Gm.nt o ho
+      have n2 := Gm.ncn o ho
+      rw [← e2] at n1 n2
+      omega
+    rintro (e | e)
+    · have h1 := Gm.tct
+      have h2 := Gm.cnc
+      rw [e, vst] at hb
+      omega
+    · unfold SchedResW at e
+      rcases e with e | e | e | e | e <;>
+        exact nodeOut _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
+          layout.node.IPI_PENDING_HI]) e
+  have capKeep : ∀ x : U64, cn.val + 8 ≤ x.val → x.val + 16 ≤ cn.val + 2 ^ 18 → x.val % 8 = 0 →
+      capA bst y x = capA bst q x := fun x l1 l2 l3 => by
+    have x8 : (wa x 8#u64).val = x.val + 8 := waV (by simp; omega)
+    unfold capA
+    rw [keep x (by unfold Aligned; omega) (Or.inr ⟨by omega, by omega⟩),
+      keep (wa x 8#u64) (by unfold Aligned; omega) (Or.inr ⟨by omega, by omega⟩)]
+  have m53 : (core.num.U64.wrapping_mul 53#u64 32#u64).val = 1696 := by
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
+  have m1001 : (core.num.U64.wrapping_mul 1001#u64 32#u64).val = 32032 := by
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
+  have vs : (tcbSrc cn).val = cn.val + 1696 := by
+    unfold tcbSrc; rw [waV (by rw [m53]; omega), m53]
+  have vd : (tcbDst cn).val = cn.val + 32032 := by
+    unfold tcbDst; rw [waV (by rw [m1001]; omega), m1001]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro w aw h1 h2
+    have h2' : w.val < t.val + 4096 := by simpa using h2
+    rw [keep w aw (Or.inl ⟨h1, h2'⟩)]
+    exact win w aw h1 h2
+  · intro K hK
+    have hK' : K.val < 4096 ∧ K.val % 8 = 0 := TcbZK.facts hK
+    have v : (wa t K).val = t.val + K.val := waV (by have := Gm.tt.fits; omega)
+    rw [keep (wa t K) (by unfold Aligned; omega) (Or.inl ⟨by omega, by omega⟩)]
+    exact zero K hK
+  · rw [capKeep _ (by rw [vs]; omega) (by rw [vs]; omega) (by rw [vs]; omega)]; exact src
+  · rw [capKeep _ (by rw [vd]; omega) (by rw [vd]; omega) (by rw [vd]; omega)]; exact cap
+
 end
 
 end Fl4ProofsA64.P3
