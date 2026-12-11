@@ -7,6 +7,7 @@ import Fl4ProofsA64.P3.S1aMainIdl
 P3 (aarch64, W36 slot 4): **the state predicate of the main line** (`MainP`, `MainInv`, `MainEnd`).
 `MainInv p y` is stated at the exit of step 3 (the Retype of the new TCB), before the user step of step 4: the words, caps, heap members and layout facts that steps 4 to 7 read. `RunCtx` and the clock facts are not repeated here.
 The values that are fixed along the line but have no literal (cap contents, times, refill words, domain) are the parameters `MainP`.
+The words that steps 4 to 7 change are parameters too (`MainP.vMcp … vQ255`; their values at the exit of step 3 are `MainP.AtExit3`), so `MainInv` is carried along the line by `MainInv.of_writes` (S2) with those parameters replaced.
 Premises: none (definitions). No [S]/[J]/[W]. Satisfiability on the run is not shown here **[V?]**. New file only.
 -/
 
@@ -55,6 +56,19 @@ structure MainP where
   a0 : U64
   t1 : U64
   a1 : U64
+  /-- the words steps 4 to 7 change (their values at the exit of step 3 are in `MainP.exit3`): `t`'s MCP and SC words, the SC's TCB word, `t`'s slot-0 / slot-1 words, the CDT successors of root slots 2 and 3, `t`'s STATE and `IN_QUEUES`, and the head word of the `(cpu, 255)` ready queue -/
+  vMcp : U64
+  vSc : U64
+  vScTcb : U64
+  vS0a : U64
+  vS0b : U64
+  vS1a : U64
+  vS1b : U64
+  vNxCn : U64
+  vNxVs : U64
+  vState : U64
+  vInq : U64
+  vQ255 : U64
 
 /-- **The facts steps 4 to 7 read**, at the exit of step 3 (module docstring). -/
 structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
@@ -66,28 +80,28 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   slSc : capA bst y (mainSlot p.cn 1000#u64) = .SchedContext p.sc p.c0
   slNew : capA bst y (mainSlot p.cn 1001#u64) = .Thread p.t
   /-- the CDT successors of slots `2` and `3` (step 5 inserts after them) -/
-  nxCn : bL.mem y (wa (mainSlot p.cn 2#u64) 24#u64) = p.r
-  nxVs : bL.mem y (wa (mainSlot p.cn 3#u64) 24#u64) = wa p.r 32#u64
+  nxCn : bL.mem y (wa (mainSlot p.cn 2#u64) 24#u64) = p.vNxCn
+  nxVs : bL.mem y (wa (mainSlot p.cn 3#u64) 24#u64) = p.vNxVs
   -- the root thread
   rMcp : bL.mem y (wa p.r 3440#u64) = 255#u64
   rPrio : bL.mem y (prioA p.r) = 255#u64
   rAff : bL.mem y (affA p.r) = bL.cpu y
   -- the new TCB
-  tSlot0 : bL.mem y (slotIdx p.t 0#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 0#u64) 8#u64) = 0#u64
-  tSlot1 : bL.mem y (slotIdx p.t 1#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 1#u64) 8#u64) = 0#u64
+  tSlot0 : bL.mem y (slotIdx p.t 0#u64) = p.vS0a ∧ bL.mem y (wa (slotIdx p.t 0#u64) 8#u64) = p.vS0b
+  tSlot1 : bL.mem y (slotIdx p.t 1#u64) = p.vS1a ∧ bL.mem y (wa (slotIdx p.t 1#u64) 8#u64) = p.vS1b
   tSlot2 : bL.mem y (slotIdx p.t 2#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 2#u64) 8#u64) = 0#u64
   tSlot3 : bL.mem y (slotIdx p.t 3#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 3#u64) 8#u64) = 0#u64
-  tState : bL.mem y (stA p.t) = sched.TS_INACTIVE
-  tMcp : bL.mem y (wa p.t 3440#u64) = 0#u64
-  tSc : bL.mem y (scA p.t) = 0#u64
+  tState : bL.mem y (stA p.t) = p.vState
+  tMcp : bL.mem y (wa p.t 3440#u64) = p.vMcp
+  tSc : bL.mem y (scA p.t) = p.vSc
   tYield : bL.mem y (yieldA p.t) = 0#u64
   tAff : bL.mem y (affA p.t) = bL.cpu y
-  tInq : bL.mem y (inqA p.t) = 0#u64
+  tInq : bL.mem y (inqA p.t) = p.vInq
   tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
   tVcpu : vcpu.bound bst y p.t = ok 0#u64
   tDom : bL.mem y (domA p.t) = p.dom
   -- the new SC
-  scTcb : bL.mem y (scTcbA p.sc) = 0#u64
+  scTcb : bL.mem y (scTcbA p.sc) = p.vScTcb
   scCore : bL.mem y (scCoreA p.sc) = bL.cpu y
   scSpor : bL.mem y (sporA p.sc) = 0#u64
   scPeriod : bL.mem y (periodA p.sc) = 0#u64
@@ -111,7 +125,7 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   -- the node and the kernel state
   consumed : bL.mem y (bL.nodeA y layout.node.CONSUMED) = 0#u64
   curTime : bL.curTime y = p.now
-  q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = 0#u64
+  q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = p.vQ255
   idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
   domTime0 : p.dtime ≠ 0#u64
@@ -137,6 +151,16 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   rsc0 : p.rsc ≠ 0#u64
   cnAl : p.cn.val % 8 = 0
   cn0 : 0 < p.cn.val
+  /-- the kernel-state block base is word-aligned (`ksb` is unchanged along the line; `DOMAIN_TIME`, `CUR_DOMAIN` are `ksb + 16`, `ksb + 8`) -/
+  ksbAl : (bL.ksb y).val % 8 = 0
+  /-- the root TCB's address and its `+32` are canonical for `sxF` (boot facts; step 5 reads them) -/
+  hsx0 : sxF p.r = p.r
+  hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64
+
+/-- **The values of the changing words at the exit of step 3** (the `MainP` fields `vMcp … vQ255`). -/
+def MainP.AtExit3 (p : MainP) : Prop :=
+  p.vMcp = 0#u64 ∧ p.vSc = 0#u64 ∧ p.vScTcb = 0#u64 ∧ p.vS0a = 0#u64 ∧ p.vS0b = 0#u64 ∧ p.vS1a = 0#u64 ∧ p.vS1b = 0#u64 ∧
+    p.vNxCn = p.r ∧ p.vNxVs = wa p.r 32#u64 ∧ p.vState = sched.TS_INACTIVE ∧ p.vInq = 0#u64 ∧ p.vQ255 = 0#u64
 
 /-- **The end of the main line**: the new thread is the current one and runs. -/
 def MainEnd (t : U64) (y : BS) : Prop := bL.curW y = t ∧ bL.mem y (stA t) = sched.TS_RUNNING
