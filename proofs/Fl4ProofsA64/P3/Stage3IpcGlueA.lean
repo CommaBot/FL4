@@ -42,7 +42,7 @@ theorem SchedQueuesInv.reCoreA {T Cs Ω : Set U64} {H : Heap} {s : S} {Q Q' : U6
       runQ := fun k hk p hp t ht => h.runQ k hk p hp t (eQ k hk p hp ▸ ht)
       runR := fun k hk t ht => h.runR k hk t (eR k hk ▸ ht)
       actOK := fun ha => ⟨(h.actOK ha).1, fun k hk => eR k hk ▸ (h.actOK ha).2 k hk⟩
-      eps := h.eps, curT := h.curT, idleT := h.idleT, ksOut := h.ksOut, omega := h.omega }
+      eps := h.eps, curT := h.curT, idleT := h.idleT, ksOut := h.ksOut, omega := h.omega, inqLt := h.inqLt }
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}

@@ -88,7 +88,7 @@ theorem boot_vBase : VBase bst (bootK kb ib nc r now mt) (H0).tcbs (bootCs nc) (
   bxi := boot_bxi P
   lay := vxLay_Ub (s := S0) (boot_entryInvA P (fun _ => 0))
     (boot_placeA P) (boot_ubA P) (fun _ => Iff.rfl) P.nc128 _
-  kb := rfl
+  kb := BS.of_kb (bootM kb ib nc r now mt) kb 0#u64
   nc := zero_cv P
   hT := fun _ h => h
   curAff := b0_aff P
@@ -97,6 +97,7 @@ theorem boot_vBase : VBase bst (bootK kb ib nc r now mt) (H0).tcbs (bootCs nc) (
   cscCore := by rw [csc_v P]; exact (scCore_v P (zero_cv P)).trans bwv0
   tmc := fun h => absurd (b0_tm P) h
 
+set_option maxRecDepth 20000 in
 /-- **`VtEntB` at `w0`**: idle₀ has no bound VCPU. -/
 theorem boot_vtEntB (irq : U64) : VtEntB bst (bootK kb ib nc r now mt) (H0).tcbs (bootCs nc) (H0).omega H0
     (H0).frame (H0).replies (H0).scs (H0).ntfns (H0).scBits (H0).scs irq S0 :=

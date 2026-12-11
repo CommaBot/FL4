@@ -266,20 +266,24 @@ theorem obj.Tcb.set_ipc_buffer.vk {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     out_ne_field (q.omega _ (I.del.vr.om b hb)) ht (q.tcbs t ht) (K := 3512#u64) (by simp) (by rw [same])⟩
 
 set_option maxHeartbeats 3000000 in
-/-- **The IPC buffer install keeps any state assertion** carried across the slot's deletion, steps that keep every
-slot and VSpace word, and the one frame insert. -/
-theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (h0 : 0#u64 ∈ Cs)
+/-- **`install_buffer` keeps any state assertion** carried across the slot's deletion, the one insert and the writes in between;
+`keep` is also told that those writes keep [J] `RunVcpuInv` and `BlkOK`, and which call made them, and `ins` that
+`still_valid` returned `true`. -/
+theorem tcb.install_buffer.phiG {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (h0 : 0#u64 ∈ Cs)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) {a : A} {t slot baddr : U64}
     {buffer : capability.Cap × obj.Slot} (ht : t ∈ H.tcbs) (hslot : slot ∈ OS) (hal : baddr.val % 1024 = 0)
     (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ p sz rights m e aid va,
       buffer.1 = .Frame p sz rights false m e aid va) ∧ CapRt.EncWf buffer.1) {Φ : S → Prop}
     (del : cdt.delete st ar s a (slotIdx t layout.tcb.SLOT_BUFFER) true ⦃ r => Φ r.2.1 ⦄)
     (keep : ∀ q r : S, Φ q → L.ksb q = L.ksb s0 → L.ksb r = L.ksb s0 → VsKeep st (L.ksb s0) Pt q r →
-      OSKeep st OS q r → Φ r)
+      OSKeep st OS q r → (RunVcpuInv st H.tcbs q → RunVcpuInv st H.tcbs r) →
+      (BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac q →
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r) →
+      (obj.Tcb.set_ipc_buffer st t q baddr = ok r ∨ sched.reschedule_required st q = ok r) → Φ r)
     (ins : ∀ q, Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s0 q → buffer.2 ≠ 0#u64 → buffer.2 ∈ OS →
       buffer.2 ≠ slotIdx t layout.tcb.SLOT_BUFFER → capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null →
       (∃ p sz rights m e aid va, buffer.1 = .Frame p sz rights false m e aid va) → capA st q buffer.2 ≠ .Null →
-      CapRt.EncWf buffer.1 →
+      CapRt.EncWf buffer.1 → tcb.still_valid st q t slot buffer.1 buffer.2 = ok true →
       cdt.insert_with_cap st q buffer.1 (capA st q buffer.2) buffer.2 (slotIdx t layout.tcb.SLOT_BUFFER)
         ⦃ q' => Φ q' ⦄) :
     tcb.install_buffer st ar s a t slot baddr buffer ⦃ r => Φ r.2.1 ⦄ := by
@@ -298,12 +302,16 @@ theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty
     exact (WP.spec_ok _).2 K3
   | Ok v =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine WP.spec_bind (WP.spec_and (obj.Tcb.set_ipc_buffer.delR I R1 ht hal)
-      (obj.Tcb.set_ipc_buffer.vk I R1 ht)) fun s2 ⟨⟨R2, k2⟩, base2, mem2⟩ => ?_
-    have K4 : Φ s2 := keep s1 s2 K3 R1.jv.ksb (base2.trans R1.jv.ksb) mem2 k2
+    refine WP.spec_bind (spec_eqv (WP.spec_and (WP.spec_and (obj.Tcb.set_ipc_buffer.delR I R1 ht hal)
+      (obj.Tcb.set_ipc_buffer.vk I R1 ht)) (obj.Tcb.set_ipc_buffer.wr s1 t baddr)))
+      fun s2 ⟨srun, ⟨⟨R2, k2⟩, base2, mem2⟩, wr2⟩ => ?_
+    have K4 : Φ s2 := keep s1 s2 K3 R1.jv.ksb (base2.trans R1.jv.ksb) mem2 k2 (fun _ => R2.jv.1.1.2) (fun h => by
+      rw [wr2]
+      exact (plainW_all (K := 3512#u64) (v := baddr) h ht (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+        (by simp)).1) (Or.inl srun)
     obtain ⟨c, src⟩ := buffer
     try simp only [uncurry_apply_pair]
-    refine WP.spec_bind (tcb.still_valid.soa s2 t slot c src) fun b hb => ?_
+    refine WP.spec_bind (spec_eqv (tcb.still_valid.soa s2 t slot c src)) fun b ⟨ev, hb⟩ => ?_
     refine WP.spec_bind (Pₘ := fun s3 => Φ s3 ∧ L.ksb s3 = L.ksb s0 ∧ SysL st H Cs OS ia ie s3 ∧
         ∃ Ac' : Set U64, BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3) ?_ ?_
     · split
@@ -329,7 +337,7 @@ theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty
         ⟨slot, hslot, by rw [soa_thread hthread]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw (fun h => by cases h) C
         (tcb_slot_notEptS I.del.heap ht hi (by simp [layout.tcb.SLOT_BUFFER])))
         (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hs hx.1 apart canon rfl C.nn hw (hm.lnk I.del.os hs).2))
-        (ins s2 K4 R2 hnz hs apart empty ⟨p, sz, rights, m, e, aid, va, rfl⟩ C.nn hw)) ?_
+        (ins s2 K4 R2 hnz hs apart empty ⟨p, sz, rights, m, e, aid, va, rfl⟩ C.nn hw (valid ▸ ev))) ?_
       rintro s3 ⟨⟨⟨B3, _, _⟩, w, _⟩, K5⟩
       exact ⟨K5, w.1.trans R2.jv.ksb, B3, (Cur0R.capw7 R2.jv.1.1 w fun _ h => h).bxi⟩
     · rintro s3 ⟨K5, kb3, B3, A3, hb3⟩
@@ -338,7 +346,17 @@ theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty
       split
       swap
       · exact (WP.spec_ok _).2 K5
-      refine WP.spec_bind (sched.reschedule_required.dfK s3 hb3.blk) fun s4 ⟨_, w, lv⟩ => ?_
+      obtain ⟨⟨Qr, Rr, qr⟩, hBr, -, -, hSgr⟩ := hb3.blk
+      have blk4 : sched.reschedule_required st s3 ⦃ s4 =>
+          BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3 →
+          BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s4 ⦄ := by
+        by_cases h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3
+        · exact WP.spec_mono (sched.reschedule_required.blk s3 h) fun _ r _ => r.1
+        · exact WP.spec_mono (sched.reschedule_required.dfK s3 hb3.blk) fun _ _ h' => absurd h' h
+      refine WP.spec_bind (spec_eqv (WP.spec_and (WP.spec_and (sched.reschedule_required.dfK s3 hb3.blk) (WP.spec_and
+        (sched.reschedule_required.fldX s3 Qr Rr qr hBr hSgr (K := 3328#u64) (by simp) (by simp) (by simp) (by simp))
+        (sched.reschedule_required.fldX s3 Qr Rr qr hBr hSgr (K := 3672#u64) (by simp) (by simp) (by simp) (by simp))))
+        blk4)) fun s4 ⟨rrun, ⟨⟨_, w, lv⟩, fa, fb⟩, bk4⟩ => ?_
       have vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := kb3.symm ▸ I.del.vr
       have q := hb3.1.choose_spec.choose_spec
       have table := TabF.of vr q B3.ly.ksw h0
@@ -351,7 +369,29 @@ theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty
             (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1
             h2 (K8.KW.to7 hk)
         · exact absurd ho (Set.notMem_empty _)
-      exact (WP.spec_ok _).2 (keep s3 s4 K5 kb3 (d.w.1.trans kb3) (kb3 ▸ words) slots)
+      exact (WP.spec_ok _).2 (keep s3 s4 K5 kb3 (d.w.1.trans kb3) (kb3 ▸ words) slots
+        (fun e => e.rvSt fun y hy => ⟨by rw [stA_eq]; exact fa y hy, fb y hy⟩) bk4 (Or.inr rrun))
+
+set_option maxHeartbeats 3000000 in
+/-- **The IPC buffer install keeps any state assertion** carried across the slot's deletion, steps that keep every
+slot and VSpace word, and the one frame insert. -/
+theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (h0 : 0#u64 ∈ Cs)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) {a : A} {t slot baddr : U64}
+    {buffer : capability.Cap × obj.Slot} (ht : t ∈ H.tcbs) (hslot : slot ∈ OS) (hal : baddr.val % 1024 = 0)
+    (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ p sz rights m e aid va,
+      buffer.1 = .Frame p sz rights false m e aid va) ∧ CapRt.EncWf buffer.1) {Φ : S → Prop}
+    (del : cdt.delete st ar s a (slotIdx t layout.tcb.SLOT_BUFFER) true ⦃ r => Φ r.2.1 ⦄)
+    (keep : ∀ q r : S, Φ q → L.ksb q = L.ksb s0 → L.ksb r = L.ksb s0 → VsKeep st (L.ksb s0) Pt q r →
+      OSKeep st OS q r → Φ r)
+    (ins : ∀ q, Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s0 q → buffer.2 ≠ 0#u64 → buffer.2 ∈ OS →
+      buffer.2 ≠ slotIdx t layout.tcb.SLOT_BUFFER → capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null →
+      (∃ p sz rights m e aid va, buffer.1 = .Frame p sz rights false m e aid va) → capA st q buffer.2 ≠ .Null →
+      CapRt.EncWf buffer.1 →
+      cdt.insert_with_cap st q buffer.1 (capA st q buffer.2) buffer.2 (slotIdx t layout.tcb.SLOT_BUFFER)
+        ⦃ q' => Φ q' ⦄) :
+    tcb.install_buffer st ar s a t slot baddr buffer ⦃ r => Φ r.2.1 ⦄ :=
+  tcb.install_buffer.phiG I h0 R ht hslot hal hbuf del (fun q r h a b c d _ _ _ => keep q r h a b c d)
+    (fun q h R n m ne e f nn w _ => ins q h R n m ne e f nn w)
 
 set_option maxHeartbeats 3000000 in
 /-- **The IPC buffer install keeps R2**: the new capability, if any, is unread. -/

@@ -129,6 +129,50 @@ theorem JSyscallA.invocationScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
   J.invocationA (hCnt := hCnt) hA hM hPl hfm rep calling blocking donate cptr hFault
     (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (fun _ => epiP1A hA hPl calling)
 
+/-- `invocationScopeA` keeping the current thread at a preemption (`invocation_curA`; P4 S3b). -/
+theorem JSyscallA.invocationScope_curA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hCnt : Sched.CounterStepA σ)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s) (hIP : IrqPlatA st ar) (rep calling blocking donate : Bool) (cptr : U64)
+    (hFault : blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
+      faults.handle_fault st ar s a (L.curW s) f ⦃ r => ∃ τ, ((), τ) ∈ (handleFault (Z := Unit) σ.curThread f' σ).1 ∧
+        A64RelS3 st AR ar hPl.ipa n Z.Cs r.1 r.2 τ m ⦄)
+    (hArm : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
+        (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
+        (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),
+      msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      ∀ (r0 : core.result.Result Unit error.Exc) (s0 : S) (a0 : A),
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (r0, s0, a0) → (∀ x, r0 = .Err x → x = error.Exc.Preempted) →
+      ∃ Out, DispScopeA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+        (msgLenA info buf) r1.slot blocking calling donate false buf e Out)
+    (hErr : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
+        (e : Aeneas.Std.Array obj.Slot 3#usize) (x : error.Exc) (s' : S) (a' : A),
+      msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      cspace.lookup_slot st s (L.curW s) cptr = ok (.Ok r1) →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (.Err x, s', a') → x ≠ error.Exc.Preempted →
+      (match x with
+        | .Sys e2 => if calling then (do let s2 ← syscall.reply_error st s' (L.curW s) e2
+                                         ok (core.result.Result.Ok (), s2, a'))
+                     else ok (core.result.Result.Ok (), s', a')
+        | _ => ok (core.result.Result.Ok (), s', a') : Result (core.result.Result Unit error.Exc × S × A))
+      ⦃ r => r.1 = .Ok () ∧ ∃ τ,
+        (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
+          (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄) :
+    syscall.handle_invocation st ar s a calling blocking donate false cptr ⦃ r =>
+      ∃ e τ, (e, τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
+          (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧
+        r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err error.Exc.Preempted) ∧
+        A64RelES3 st AR ar hPl.ipa n Z.Cs e r.2.1 r.2.2 τ m Clock ∧
+        (r.1 = .Err error.Exc.Preempted → L.curW r.2.1 = L.curW s) ⦄ :=
+  J.invocation_curA (hCnt := hCnt) hA hM hPl hfm rep calling blocking donate cptr hFault
+    (J.hScopeA (hCnt := hCnt) hA hM hPl hfm hIP calling blocking donate cptr hArm) hErr (fun _ => epiP1A hA hPl calling)
+
 /-- **Send, NBSend and Call from the syscall-entry record** (module docstring). -/
 theorem JSyscallA.sendBodyScopeA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (hCnt : Sched.CounterStepA σ)

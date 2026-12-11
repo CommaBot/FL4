@@ -64,7 +64,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
     VsUniqA th Pp' S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw' h3 hd := by
     obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
-      (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
+      (fun h => h.2 hT)
     have hw0 := S2EntryA.of_grow hxal hmE hR1 hw'
     have hf : mem' w = mem w := hmE w (hw0.foot hxal)
     rw [hf] at h3 hd
@@ -78,7 +78,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
     · exact .s2pt t' _ ht' (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
     obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
-      (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
+      (fun h => h.1 hS)
     have path0 := VsPathA.of_grow hmT hA1 hpath
     have hf : mem' (peAF t i) = mem (peAF t i) := hmT t i htab hi
     rw [hf] at h3 hd
@@ -99,7 +99,7 @@ theorem VsUniqA.of_poolGrow (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (hxal :
   out y hy ptr asid va hcap := by
     rcases hc.pt y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
-    · exact hu.elim (fun h => h.2) (fun h => h.2)
+    · exact hu
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have h1' := S2EntryA.of_grow hxal hmE hR1 h1
     have h2' := S2EntryA.of_grow hxal hmE hR1 h2

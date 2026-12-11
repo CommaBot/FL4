@@ -318,6 +318,11 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     · exact Or.inl ((hMs' _ (kfh t ht)).fwd_eq (e := .Null) trivial e)
     · exact Or.inr ⟨ep, b0, b1, b2, b3, b4,
         (hMs' _ (kfh t ht)).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e, he⟩
+  have vf2 : VfhA st Z.T s' := J.vfh.of_fwd (th := Z.th) (OS := OS) (fun t ht => (J.sr.thT t).2 ht) hsub
+    fun y hy c hc e => by
+      rcases hc with rfl | ⟨ep, b0, b1, b2, b3, b4, rfl⟩
+      · exact (hMs' y hy).fwd_eq (e := .Null) trivial e
+      · exact (hMs' y hy).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e
   have pt2 : PtCapInA { Z with hw := hw } (L.mem s') := fun y hy p0 a0' v0' h => by
     change capA st s' y = _ at h
     rw [capE2 y (hsub y hy)] at h
@@ -326,7 +331,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       exact absurd h (hpt p0 a0' v0')
     · rw [hco y (hsub y hy) e] at h
       exact J.ptCapIn y hy p0 a0' v0' h
-  have fin := JStage3A.of_capVsA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
+  have fin := JStage3A.of_capVsA (symL := F.symL) (zwf := zwf2) (fhOK := fh2) (vfh := vf2) (ptCapIn := pt2) (J := J) (hw := hw) (P := P) (w := wT) F.hP F.hbf HS hms' F.HS F.hasid hdp' hoff
     F.jx F.sys F.vsOk F.bufVs F.sq F.poolOff sinv
     (ObjAllocA.mapA hMs' (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs' J.idleAnchor)
     F.bufCover F.bufNative

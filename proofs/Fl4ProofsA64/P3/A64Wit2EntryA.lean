@@ -28,10 +28,8 @@ local notation "S2" => witSc c0 r now mt sl uw
 local notation "RT" => (bwv RTb)
 
 theorem bwr_self (s : BS) (b : U64) : bL.wr s b (bL.mem s b) = s := by
-  cases s with
-  | mk m kb cpu =>
-    show (⟨Function.update m b (m b), kb, cpu⟩ : BS) = ⟨m, kb, cpu⟩
-    rw [Function.update_eq_self]
+  show BS.of (Function.update s.m b (s.m b)) s.kb s.cpu = s
+  rw [Function.update_eq_self]; exact BS.of_eta s
 
 /-- Any register word of the root TCB. -/
 theorem wit_regWord (i : U64) (hi : i.val < 37) : bL.mem S2 (regWA RT i) = witRtW c0 (256 + 8 * i.val) := by

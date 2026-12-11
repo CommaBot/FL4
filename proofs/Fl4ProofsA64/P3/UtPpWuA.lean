@@ -99,6 +99,7 @@ theorem JStage3A.of_workUnitsA
     (fhOK := fun t ht => by
       rw [T.2.capA (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]
       exact J.fhOK t ht)
+    (vfh := J.vfh.keepW (th := Z.th) (fun t ht => (J.sr.thT t).2 ht) fun y hy => T.2.capA (J.j5.2.1 y hy))
     (zwf := J.zwf.keepW fun y hy => T.2.capA (J.j5.2.1 y hy))
     (schedValid := J.schedValid), Y2, T.2⟩
 

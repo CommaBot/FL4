@@ -23,6 +23,7 @@ Not here: `IrqPlatA` (dedupe / F1 change it), `PollAgreeA` and `HPreEnvA` (dedup
 Named premises: [P] `OpaqueWA`. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3SysSendA
+import Fl4ProofsA64.P3.VcpuPremisesA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit2
@@ -121,6 +122,11 @@ def WClock (a : WA) (ms : MachineState) : Prop := a.ms = ms
 /-- The deadline view of the model: core 0 is `dl`, every other core `dlO`. -/
 def witTm (a : WA) (c : Nat) : DeadlineViewA := if c = 0 then a.dl else a.dlO
 
+/-- **[W] The spec's clock and the raw counter agree** at a state whose last observation is the next raw sample. A witness-world fact about
+two `opaque` oracles (both `0` there); a separate named premise, carried as the field `OpaqueWA.hNow`. -/
+def WitClockAgree : Prop := ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
+  fl4ReadRawCounter ms = getCurrentTime ms
+
 /-- **The facts about `opaque` constants the witness world needs** [P] (module docstring). Only independent facts, one per
 constant (a value of the constant's type is a model: `P3/A64Wit2PlatA`); `hag`, `hconv`, `hlimit`, `maxP` and `v2` are
 *derived* below from the real definitions (`fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, ...). `irq` is a property of
@@ -132,7 +138,7 @@ structure OpaqueWA : Prop where
   maxIRQ : kernelConfig.maxIRQ = 5375
   /-- GICv2 (`opaque kernelConfig`) -/
   gic : kernelConfig.configArmGicV3 = false
-  /-- `numNodes = 1` (`opaque fl4A64Platform`; [S]) -/
+  /-- `numNodes = 1` (`opaque fl4A64Platform`; [P]) -/
   nodes : fl4A64Platform.numNodes = 1
   /-- the reset chunk size is 16 bits (`opaque kernelConfig`; the Untyped reset arm's `hchunk`) -/
   chunk : resetChunkBits = 16
@@ -152,10 +158,8 @@ structure OpaqueWA : Prop where
   period : fl4MaxPeriodUs = MAX_PERIOD_US
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
-  /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque
-  timeOracle`, `opaque fl4RawCounterOracle`; witness world: both oracles are `0`; `KEntryFaultInA.hNow`) -/
-  hNow : ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
-    fl4ReadRawCounter ms = getCurrentTime ms
+  /-- **[W]** `WitClockAgree` (`opaque timeOracle`, `opaque fl4RawCounterOracle`; `KEntryFaultInA.hNow`) -/
+  hNow : WitClockAgree
 
 theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
   apply BitVec.eq_of_toNat_eq
@@ -296,6 +300,16 @@ theorem ar1_finPlat (O : OpaqueWA) : FinPlatA AR1 (fun (_ : WA) (_ : HwRootA) =>
   toUs := ar1_toUs O
   hmax := O.max
   htu := ar1_ticksToUs
+  vcpuPlat := { midr := fun _ => rfl, vtr := fun _ => rfl, gic := fun _ => ⟨0#u64, rfl, by rw [O.v2]; decide⟩ }
+  vcpuKeeps :=
+    { vcpu_flush := by intros; exact (WP.spec_ok _).2 trivial
+      vcpu_flush_state := by intros; exact (WP.spec_ok _).2 trivial
+      fpu_flush := by intros; exact (WP.spec_ok _).2 trivial
+      fpu_release := by intros; exact (WP.spec_ok _).2 trivial
+      mask_irq := by intros; exact (WP.spec_ok _).2 trivial }
+  vcpuVmRoot := fun {S} st _ =>
+    { set_vm_root := fun s a h t _ =>
+        WP.spec_mono (vspace.set_vm_root.same ar1_total s a t) fun r e => ⟨e, h, trivial⟩ }
 
 /-- **`FaultEnvA` at the model arch**, over any store and ghost sets whose cores are in range. -/
 theorem ar1_faultEnv {S : Type} {st : machine.Store S} [LawfulStore st] (O : OpaqueWA) (Z : XSetsA)

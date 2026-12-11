@@ -427,6 +427,142 @@ theorem tcb.decode_set_space.s1aTy {s s1 : S} {a1 : A} {t len buf : U64} {call :
     tcb.decode_set_space st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r => Ty r.2.1 ⦄ :=
   WP.spec_mono (tcb.decode_set_space.s1aPhi I hKZ hPI D P B Y h1 d1 ds1 vk1 (S1aTcbSteps.trivial I hKZ hPI (D.cap.2.1 t rfl) P.src P.core0) True.intro) fun _ h => h.1
 
+/-- A `?`-chained step whose post sees the result: on `Ok` continue from `Q1`, on `Err` the step's post already holds. -/
+theorem rq_bind {Ψ : core.result.Result Unit error.Exc → S → Prop} {Q1 : S → Prop}
+    {m : Result ((core.result.Result Unit error.Exc) × S × A)}
+    {k : S → A → Result ((core.result.Result Unit error.Exc) × S × A)}
+    (hm : m ⦃ r => (r.1 = .Ok () → Q1 r.2.1) ∧ (∀ e, r.1 = .Err e → Ψ r.1 r.2.1) ⦄)
+    (hk : ∀ s' a', Q1 s' → k s' a' ⦃ r => Ψ r.1 r.2.1 ⦄) :
+    (do
+      let (r, s1, a1) ← m
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ => k s1 a1
+      | core.ops.control_flow.ControlFlow.Break residual => do
+        let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Unit
+          (core.convert.FromSame error.Exc) residual
+        ok (r1, s1, a1)) ⦃ r => Ψ r.1 r.2.1 ⦄ := by
+  refine WP.spec_bind hm ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, h2⟩
+  try simp only [uncurry_apply_pair]
+  rcases r with u | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]; exact hk s1 a1 (h1 rfl)
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 (h2 e rfl)
+
+set_option hygiene false in
+/-- An error exit of `Configure` before the restart: `?` returns the error `e` from the stalled state. -/
+local macro "cfgErr" h:term : tactic => `(tactic| (
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+    bind_tc_ok]
+  exact (WP.spec_ok _).2 $h))
+
+set_option maxHeartbeats 4000000 in
+/-- **`Configure` after the stall for any result-and-state post `Ψ`**, with its three installs as separate steps (so that each
+can use what the earlier ones kept): `P0` after the restart (`start`), `P1` after the CSpace root (`ctable`), `P2` after the
+VSpace root (`vtable`), then the buffer (`buffer`). `leaf`, `derived`, `roots`: `Ψ` at the error exits before the restart.
+`roots` is told that its two data words are message words 0 and 1 and its two slots extra caps 0 and 1, `derived` that its
+slot is extra cap 2, `derived` and `buffer` that the buffer address is word 2. -/
+theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1)
+    {G : capability.Cap → U64 → Prop} {Gb : capability.Cap × obj.Slot → Prop}
+    {Ψ : core.result.Result Unit error.Exc → S → Prop} {P0' P1 P2 : S → Prop}
+    (leaf : ∀ e : error.Exc, e ≠ .Preempted → Ψ (.Err e) s1)
+    (roots : ∀ cd vd cs vs : U64, cs ∈ OS → vs ∈ OS →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 0#usize 3#u64 = ok (.Ok cs) →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 1#usize 3#u64 = ok (.Ok vs) →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 0#u64 = ok cd →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 1#u64 = ok vd → tcb.derive_roots st s1 t cd vd cs vs ⦃ r =>
+      (∀ cc vc, r = .Ok (cc, vc) → G cc cs ∧ G vc vs) ∧ (∀ e, r = .Err e → Ψ (.Err e) s1) ⦄)
+    (derived : ∀ baddr bslot : U64, bslot ∈ OS →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 2#usize 3#u64 = ok (.Ok bslot) →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok baddr → tcb.derive_for_buffer st s1 baddr bslot ⦃ r =>
+      (∀ c src, r = .Ok (c, src) → Gb (c, src)) ∧ (∀ e, r = .Err e → Ψ (.Err e) s1) ⦄)
+    (start : ∀ s2 : S, DelR st H Cs OS Vc Ub Ac Ty ia ie s s2 → PoolR st OS s s2 →
+      (ArmVsZ st H OS Vc s s2 ∧ FrC st OS s s2) → VsKeep st (L.ksb s) Pt s s2 → OSKeep st OS s s2 →
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 →
+      tcb.restart_caller st s1 = ok s2 → P0' s2)
+    (ctable : ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), P0' q → src ∈ OS → TcbK nc ∧ CapRt.EncWf nc →
+      G nc src →
+      tcb.install_tcb_cap st ar q a t slot layout.tcb.SLOT_CTABLE nc src ⦃ r =>
+        (r.1 = .Ok () → P1 r.2.1) ∧ (∀ e, r.1 = .Err e → Ψ r.1 r.2.1) ⦄)
+    (vtable : ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), P1 q → src ∈ OS → TcbK nc ∧ CapRt.EncWf nc →
+      G nc src →
+      tcb.install_tcb_cap st ar q a t slot layout.tcb.SLOT_VTABLE nc src ⦃ r =>
+        (r.1 = .Ok () → P2 r.2.1) ∧ (∀ e, r.1 = .Err e → Ψ r.1 r.2.1) ⦄)
+    (buffer : ∀ (q : S) (a : A) (baddr : U64) (bf : capability.Cap × obj.Slot), P2 q → baddr.val % 1024 = 0 →
+      (bf.2 ≠ 0#u64 → bf.2 ∈ OS ∧ (∃ p sz rights m e aid va, bf.1 = .Frame p sz rights false m e aid va) ∧
+        CapRt.EncWf bf.1) → Gb bf → tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok baddr →
+      tcb.install_buffer st ar q a t slot baddr bf ⦃ r => Ψ r.1 r.2.1 ⦄) :
+    tcb.decode_configure st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r => Ψ r.1 r.2.1 ⦄ := by
+  unfold tcb.decode_configure
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 0#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex0, result, np⟩ => ?_
+  rcases r with cslot | e
+  swap
+  · cfgErr (leaf e (np e rfl))
+  have hcslot : cslot ∈ OS := P.ext cslot (result cslot rfl).1 (result cslot rfl).2
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 1#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex1, result, np⟩ => ?_
+  rcases r with vslot | e
+  swap
+  · cfgErr (leaf e (np e rfl))
+  have hvslot : vslot ∈ OS := P.ext vslot (result vslot rfl).1 (result vslot rfl).2
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 2#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex2, result, np⟩ => ?_
+  rcases r with bslot | e
+  swap
+  · cfgErr (leaf e (np e rfl))
+  have hbslot : bslot ∈ OS := P.ext bslot (result bslot rfl).1 (result bslot rfl).2
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have ht := D.cap.2.1 t rfl
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun cdata ⟨ecd, _⟩ => ?_
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun vdata ⟨evd, _⟩ => ?_
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun addr ⟨eaddr, _⟩ => ?_
+  refine WP.spec_bind (WP.spec_and (tcb.derive_for_buffer.buf s1 addr bslot) (derived addr bslot hbslot ex2 eaddr))
+    fun r ⟨result, facts, dErr⟩ => ?_
+  rcases r with ⟨bc, bs⟩ | e
+  swap
+  · cfgErr (dErr e rfl)
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  try simp only [uncurry_apply_pair]
+  obtain ⟨hba, hbs⟩ := result bc bs rfl
+  refine WP.spec_bind (WP.spec_and (tcb.derive_roots.tk s1 t cdata vdata cslot vslot)
+    (roots cdata vdata cslot vslot hcslot hvslot ex0 ex1 ecd evd)) fun r ⟨rs, gs, rErr⟩ => ?_
+  rcases r with ⟨cc, vc⟩ | e
+  swap
+  · cfgErr (rErr e rfl)
+  obtain ⟨cvalid, vvalid⟩ := rs cc vc rfl
+  obtain ⟨gc, gv⟩ := gs cc vc rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  try simp only [uncurry_apply_pair]
+  refine WP.spec_bind (spec_eqv (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
+    (tcb.restart_caller.armVsK I D P B h1 d1 ds1))) fun s2 ⟨rrun, init, keep, os⟩ => ?_
+  have p2 := start s2 init.1.2 init.2.1 init.2.2 (keep.2 Ub Pt I.del.vr I.fu) os init.1.1.blk rrun
+  simp only [lift, bind_ok]
+  unfold tcb.thread_control_caps
+  simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
+  simp
+  have facts' : bs ≠ 0#u64 → bs ∈ OS ∧ (∃ p sz rights m e aid va, bc = .Frame p sz rights false m e aid va) ∧
+      CapRt.EncWf bc := fun h => by
+    obtain ⟨eq, rest⟩ := hbs h
+    exact ⟨eq ▸ hbslot, rest⟩
+  refine rq_bind (Q1 := P1) (ctable s2 _ _ _ p2 hcslot cvalid gc) fun s3 a3 p3 => ?_
+  refine rq_bind (Q1 := P2) (vtable s3 a3 _ _ p3 hvslot vvalid gv) fun s4 a4 p4 => ?_
+  exact rq_bind (Q1 := fun q => Ψ (.Ok ()) q)
+    (WP.spec_mono (buffer s4 a4 _ (bc, bs) p4 hba facts' (facts bc bs rfl) eaddr) fun _ h => ⟨fun e => e ▸ h, fun _ _ => h⟩)
+    fun _ _ h => (WP.spec_ok _).2 h
+
 set_option maxHeartbeats 4000000 in
 /-- With a carried state predicate: Configure retains the typing through the two roots and the buffer install. -/
 theorem tcb.decode_configure.s1aPhi {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
@@ -441,60 +577,26 @@ theorem tcb.decode_configure.s1aPhi {s s1 : S} {a1 : A} {t len buf : U64} {call 
     tcb.decode_configure st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r => Ty r.2.1 ∧ Φ r.2.1 ⦄ := by
   have ty1 : Ty s1 ∧ Φ s1 := ⟨I.tyk s s1 I.ty vk1, W.keep s s1 hΦ rfl d1.w.1 vk1 ds1.1⟩
   have ht := D.cap.2.1 t rfl
-  unfold tcb.decode_configure
-  extraTy 0#usize as cslot, hcslot
-  extraTy 1#usize as vslot, hvslot
-  extraTy 2#usize as bslot, hbslot
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun cdata _ => ?_
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun vdata _ => ?_
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun addr _ => ?_
-  refine WP.spec_bind (WP.spec_and (tcb.derive_for_buffer.buf s1 addr bslot) (W.derived addr bslot hbslot))
-    fun r ⟨result, facts⟩ => ?_
-  rcases r with ⟨bc, bs⟩ | _
-  swap
-  · stalledTy
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  try simp only [uncurry_apply_pair]
-  obtain ⟨hba, hbs⟩ := result bc bs rfl
-  refine WP.spec_bind (WP.spec_and (tcb.derive_roots.tk s1 t cdata vdata cslot vslot)
-    (W.roots cdata vdata cslot vslot hcslot hvslot)) fun r ⟨rs, roots⟩ => ?_
-  rcases r with ⟨cc, vc⟩ | _
-  swap
-  · stalledTy
-  obtain ⟨cvalid, vvalid⟩ := rs cc vc rfl
-  obtain ⟨gc, gv⟩ := roots cc vc rfl
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  try simp only [uncurry_apply_pair]
-  refine WP.spec_bind (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
-    (tcb.restart_caller.armVsK I D P B h1 d1 ds1)) fun s2 ⟨init, keep, os⟩ => ?_
-  have p2 := W.keep s s2 hΦ rfl init.1.2.jv.ksb (keep.2 Ub Pt I.del.vr I.fu) os
-  simp only [lift, bind_ok]
-  unfold tcb.thread_control_caps
-  simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
-  simp
   let afterInstall : S → Prop := fun q =>
     DelR st H Cs OS Vc Ub Ac Ty ia ie s q ∧ PoolR st OS s q ∧ (ArmVsZ st H OS Vc s q ∧ FrC st OS s q) ∧ Φ q
-  have start : afterInstall s2 := ⟨init.1.2, init.2.1, init.2.2, p2⟩
-  have facts' : bs ≠ 0#u64 → bs ∈ OS ∧ (∃ p sz rights m e aid va, bc = .Frame p sz rights false m e aid va) ∧
-      CapRt.EncWf bc := fun h => by
-    obtain ⟨eq, rest⟩ := hbs h
-    exact ⟨eq ▸ hbslot, rest⟩
-  refine qq_bind (Q1 := afterInstall) (Q2 := fun q => Ty q ∧ Φ q) (WP.spec_mono (WP.spec_and (tcb.install_tcb_cap.delRP I hKZ hPI start.1 start.2.1 start.2.2.1 ht
-    (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]) P.src (fun _ => hcslot)
-    (fun _ => cvalid) (by simp [layout.tcb.SLOT_CTABLE]))
-    (W.install _ _ _ _ _ start.2.2.2 start.1 start.2.1 start.2.2.1 (by simp [layout.tcb.SLOT_CTABLE])
-      (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]) (fun _ => hcslot) (fun _ => cvalid) gc))
-    fun _ h => ⟨h.1.1, h.1.2.1, h.1.2.2, h.2⟩) (fun _ _ d => ?_) fun _ h => ⟨h.1.ty, h.2.2.2⟩
-  refine qq_bind (Q1 := afterInstall) (Q2 := fun q => Ty q ∧ Φ q) (WP.spec_mono (WP.spec_and (tcb.install_tcb_cap.delRP I hKZ hPI d.1 d.2.1 d.2.2.1 ht
-    (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]) P.src (fun _ => hvslot)
-    (fun _ => vvalid) (by simp [layout.tcb.SLOT_VTABLE]))
-    (W.install _ _ _ _ _ d.2.2.2 d.1 d.2.1 d.2.2.1 (by simp [layout.tcb.SLOT_VTABLE])
-      (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]) (fun _ => hvslot) (fun _ => vvalid) gv))
-    fun _ h => ⟨h.1.1, h.1.2.1, h.1.2.2, h.2⟩) (fun _ _ d => ?_) fun _ h => ⟨h.1.ty, h.2.2.2⟩
-  exact qq_bind (Q1 := fun q => Ty q ∧ Φ q) (Q2 := fun q => Ty q ∧ Φ q)
-    (WP.spec_and (tcb.install_buffer.s1aTy (buffer := (bc, bs)) I P.core0 d.1 ht P.src hba facts')
-      (W.buffer _ _ _ (bc, bs) d.2.2.2 d.1 hba facts' (facts bc bs rfl)))
-    (fun _ _ h => (WP.spec_ok _).2 h) fun _ h => h
+  have step : ∀ (index : U64), index.val < 7 → index.val ≠ 2 → index.val ≠ 5 →
+      ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), afterInstall q → src ∈ OS → TcbK nc ∧ CapRt.EncWf nc → G nc →
+      tcb.install_tcb_cap st ar q a t slot index nc src ⦃ r =>
+        (r.1 = .Ok () → afterInstall r.2.1) ∧ (∀ e, r.1 = .Err e → Ty r.2.1 ∧ Φ r.2.1) ⦄ :=
+    fun index hi hi2 hi5 q a nc src p hsrc hnc g => WP.spec_mono (WP.spec_and
+      (tcb.install_tcb_cap.delRP I hKZ hPI p.1 p.2.1 p.2.2.1 ht hi hi2 P.src (fun _ => hsrc) (fun _ => hnc) hi5)
+      (W.install q a index nc src p.2.2.2 p.1 p.2.1 p.2.2.1 hi hi2 hi5 (fun _ => hsrc) (fun _ => hnc) g))
+      fun _ h => ⟨fun _ => ⟨h.1.1, h.1.2.1, h.1.2.2, h.2⟩, fun _ _ => ⟨h.1.1.ty, h.2⟩⟩
+  exact tcb.decode_configure.s1aPhiG I hKZ hPI D P B Y h1 d1 ds1 vk1 (G := fun c _ => G c) (Gb := Gb)
+    (Ψ := fun _ q => Ty q ∧ Φ q) (P0' := afterInstall) (P1 := afterInstall) (P2 := afterInstall)
+    (fun _ _ => ty1)
+    (fun cd vd cs vs hc hv _ _ _ _ => WP.spec_mono (W.roots cd vd cs vs hc hv) fun _ h => ⟨h, fun _ _ => ty1⟩)
+    (fun baddr bslot hb _ _ => WP.spec_mono (W.derived baddr bslot hb) fun _ h => ⟨h, fun _ _ => ty1⟩)
+    (fun s2 d q z vk os _ _ => ⟨d, q, z, W.keep s s2 hΦ rfl d.jv.ksb vk os⟩)
+    (step _ (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]))
+    (step _ (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]))
+    (fun q a baddr bf p hal hb gb _ => WP.spec_and
+      (tcb.install_buffer.s1aTy I P.core0 p.1 ht P.src hal hb) (W.buffer q a baddr bf p.2.2.2 p.1 hal hb gb))
 
 set_option maxHeartbeats 4000000 in
 /-- Configure retains the typing through the two roots and the buffer install. -/

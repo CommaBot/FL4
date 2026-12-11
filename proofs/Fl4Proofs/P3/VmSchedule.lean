@@ -114,7 +114,7 @@ theorem fk_fl4AwakenVF {β : Type} {f : State Unit → β} {on rc : ObjRef → B
   | tail _ hf ih =>
     obtain ⟨σa, ho, rfl⟩ := hf
     rw [hrt]
-    rcases ho with rfl | ⟨n, b, he⟩
+    rcases ho with rfl | ⟨_, _, n, b, _, _, he⟩
     · exact ih
     · exact (hS n b _ ((), σa) (by rw [he]; exact Set.mem_singleton _)).trans ih
 

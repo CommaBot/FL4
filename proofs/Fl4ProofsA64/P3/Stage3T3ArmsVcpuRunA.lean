@@ -2015,7 +2015,7 @@ theorem ntfn_set_idle_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set U64}
     have hobj0 := hr0.obj; rw [hact] at hobj0
     exact hobj0.1
   obtain ⟨hsq', hB2, hX2, hS2, hSg2, -, -, -, hei2, -⟩ :=
-    ntfn_idle_all J.sq hB0 hX0 hS0 hSg0 hnfH hst_act
+    ntfn_idle_all J.sq hB0 hX0 hS0 hSg0 hnfH (by rw [hst_act]; decide)
   have hblk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 :=
     ⟨⟨Z.Q, Z.R, hsq'⟩, hB2, hX2, hS2, hSg2⟩
   have kb : L.ksb s1 = L.ksb s := w.1

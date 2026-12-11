@@ -42,7 +42,7 @@ theorem boot_head (P : BootLay kb ib nc) {c : U64} (hc : c ∈ bootCs nc) :
       bL.mem S0 (affA (bwv (ib.val + c.val * 8192))) = c := by
   refine ⟨node_t P hc debug_val (Or.inr (Or.inr rfl)), ?_⟩
   have h : c.val < nc := hc
-  exact ((tcbM (K := 3520#u64) P h (idT_v P h) (by simp)).trans (by simp [tcbW])).trans
+  exact (((bootS_mem P _).trans (tcbM (K := 3520#u64) P h (idT_v P h) (by simp))).trans (by simp [tcbW])).trans
     (bwv_core (by scalar_tac))
 
 /-- **`SymL` at the pre-user boot state.** -/
@@ -61,9 +61,9 @@ theorem w1_dn_cases (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ (H1).tcbs) (h 
   have hn := P.w0.nc0
   rcases w1T P hy with ht | rfl
   · by_cases e : y.val = ib.val
-    · refine ⟨UScalar.eq_of_val_eq e, w1M_dn0 P ?_⟩
-      have v : (dnA y).val = y.val + 3576 := wadd_val (by simp; omega)
-      omega
+    · have v : (dnA y).val = y.val + 3576 := wadd_val (by simp; omega)
+      have h0 := P.w0.ib4k
+      exact ⟨UScalar.eq_of_val_eq e, (w1S_m (a := dnA y) (by show (dnA y).val % 8 = 0; omega)).trans (w1M_dn0 P (by omega))⟩
     · refine absurd ?_ h
       exact (w1_tI P ht (K := 3576#u64) (by simp) (fun h' => absurd h' e)).trans (m_dn P.w0 ht)
   · exact absurd ((w1_tR P (K := 3576#u64) (by simp)).trans (by simp [rtW])) h
@@ -85,7 +85,8 @@ theorem w1_ib_mem (P : BootLay1 kb ib nc) : ib ∈ (bootH kb ib nc).tcbs := by
 theorem w1_symL (P : BootLay1 kb ib nc) : SymL bst H1 (bootCs nc) S1 := by
   have root_dn : bL.mem S1 (dnA ib) = bwv RTb := by
     have v : (dnA ib).val = ib.val + 3576 := wadd_val (by have := P.w0.ibw; have := P.w0.nc0; simp; omega)
-    exact w1M_dn0 P v
+    have h0 := P.w0.ib4k
+    exact (w1S_m (a := dnA ib) (by show (dnA ib).val % 8 = 0; omega)).trans (w1M_dn0 P v)
   refine ⟨⟨fun y hy h => ?_, fun y hy h => ?_, fun c hc _ => ?_, fun y hy h => ?_⟩,
     ⟨fun c hc h => absurd (m1_scYf P hc) h, fun t ht h => absurd (m1_yield P ht) h⟩⟩
   · obtain ⟨e, v⟩ := w1_dn_cases P hy h

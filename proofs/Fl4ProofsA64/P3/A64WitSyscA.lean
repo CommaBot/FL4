@@ -43,9 +43,16 @@ def witRtW (c0 : WitMsg) (o : Nat) : U64 :=
 theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) (witRtW c0) := by
   intro x o ho _ hx
   rw [vRT] at hx
-  have h1 : bL.mem S1 x = rtW IB o := w1M_rt lay1 ho hx
-  change witM c0 (w1M KB IB 1 r now mt sl uw) x = _
-  change w1M KB IB 1 r now mt sl uw x = _ at h1
+  by_cases hal : Aligned x
+  swap
+  · have hn : ¬ x.val % 8 = 0 := hal
+    refine (BS.m_un _ hal).trans ?_
+    unfold witRtW
+    rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+      if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+    exact (rtW_un (by omega)).symm
+  have h1 : w1M KB IB 1 r now mt sl uw x = rtW IB o := w1M_rt lay1 ho hx
+  rw [witSc_m hal]
   unfold witM witRtW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), h1]
   have e : ∀ k : Nat, (x.val = RTb + k) = (o = k) := fun k => propext (by omega)

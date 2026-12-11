@@ -266,8 +266,10 @@ def SchedPreW (T C : Set U64) (σ : State Unit) : Prop :=
   Inv σ ∧ (σ.schedulerAction = .chooseNewThread ∨ CurInv σ) ∧ OffOK σ ∧ ActIdle σ ∧ σ.domainTime ≠ 0 ∧
     CurOwnW T C σ
 
-/-- A notification signal (l4v `send_signal`). -/
-def Signal (σ σ' : State Unit) : Prop := ∃ n b, sendSignal (Z := Unit) n b σ = ({((), σ')}, False)
+/-- A notification signal (l4v `send_signal`) to the bound notification of some thread (`Ext/Timer`'s `fl4TimerSignal`). -/
+def Signal (σ σ' : State Unit) : Prop :=
+  ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+    sendSignal (Z := Unit) n b σ = ({((), σ')}, False)
 
 /-- One TCB timer fired (`timer::fire`'s loop body, l4h 0003): its thread's
 bound notification signalled, if it has one (`Signal`), then the core's

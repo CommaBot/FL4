@@ -412,7 +412,7 @@ theorem JStage3A.asidAssignA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     | stage1 => exact .pml4 ..
     | stage2 => exact .ept ..
     | high => exact .hv ..
-  have main := JStage3A.of_capVsFrameGA (hS := fun _ h => h) (hT2 := fun _ _ _ _ _ _ _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1)
+  have main := JStage3A.of_capVsFrameGA (hS := fun _ _ _ _ _ _ _ h => h) (hT2 := fun _ _ _ _ _ _ _ h => h) (hpt := fun _ _ _ h => by cases k <;> cases h) (J := J1)
     (hrt := by rw [show capAtA (L.mem s1) (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa from c1]; exact RootSetA.assign k root oldAsid oldVa _)
     (hptw := by cases k <;> pt_nr) (S1' := Z.S1) (T2' := Z.T2) (Zl' := Z.Lv) (Sh2' := Z.Sh2)
     (Tb' := Z.S1 ∪ T) (Lv' := Lv')

@@ -56,7 +56,7 @@ theorem regW2 (i : U64) (hi : i.val < 6) :
 theorem ipb_word {k : Nat} (hk : k < 512) {b : U64} (hb : b.val = IPb + 8 * k) : bL.mem S2 b = uw b := by
   have e : bL.mem S2 b = bL.mem S1 b := ks_keep (Or.inr (Or.inl ⟨by omega, by omega⟩))
   rw [e]
-  change w1M KB IB 1 r now mt sl uw b = _
+  refine (w1S_m (by show b.val % 8 = 0; rw [hb]; omega)).trans ?_
   rw [w1M_root lay1 (o := 401408 + 8 * k) (by omega) (by omega)]
   unfold rootW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]

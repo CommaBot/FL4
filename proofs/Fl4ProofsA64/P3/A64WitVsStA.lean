@@ -77,7 +77,7 @@ theorem w1vFM_out {nc : Nat} {mem : U64 → U64} {b : U64} (h : b.val < newLo nc
 
 /-- **The witness state of the VS world.** -/
 def w1vS (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : BS :=
-  ⟨w1vFM nc (w1M kb ib nc r now mt sl uw), kb, 0#u64⟩
+  BS.of (w1vFM nc (w1M kb ib nc r now mt sl uw)) kb 0#u64
 
 section st
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
@@ -88,16 +88,31 @@ local notation "SV" => w1vS kb ib nc r now mt sl uw
 /-- A word outside the new slots, the two pool words and the new block is `w1`'s. -/
 theorem memV_keep {b : U64} (h0 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) (h1 : b.val ≠ PLn + 16)
     (h2 : b.val ≠ PLn + 24) (h3 : b.val < S2n ∨ NEn ≤ b.val) : bL.mem SV b = bL.mem S1 b := by
-  show w1vFM nc _ b = _
+  refine BS.of_m_congr _ (fun _ => ?_)
+  show w1vFM nc _ b = w1M kb ib nc r now mt sl uw b
   rw [w1vFM_out h0, w1vM_keep h1 h2 h3]
-  rfl
+
+/-- An aligned word outside the new slots is `w1vM`'s over `w1`'s memory. -/
+theorem w1vS_mem {b : U64} (hal : Aligned b) (h0 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) :
+    bL.mem SV b = w1vM (w1M kb ib nc r now mt sl uw) b := by
+  show (w1vS kb ib nc r now mt sl uw).m b = _
+  unfold w1vS
+  rw [BS.of_m _ _ _ hal]
+  exact w1vFM_out h0
 
 /-- The word at offset `o` of new slot `k`. -/
 theorem memV_new {b : U64} {k o : Nat} (hk : k < 5) (ho : o < 32) (hb : b.val = newLo nc + (32 * k + o)) :
     bL.mem SV b = newSlotW (32 * k + o) := by
-  show w1vFM nc _ b = _
-  unfold w1vFM
-  rw [if_pos (by omega), show b.val - newLo nc = 32 * k + o by omega]
+  by_cases hal : Aligned b
+  · show (w1vS kb ib nc r now mt sl uw).m b = _
+    unfold w1vS
+    rw [BS.of_m _ _ _ hal]
+    unfold w1vFM
+    rw [if_pos (by omega), show b.val - newLo nc = 32 * k + o by omega]
+  · refine (BS.m_un _ hal).trans ?_
+    have hn : ¬ b.val % 8 = 0 := hal
+    unfold newSlotW
+    rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 /-- **A new slot's cap.** -/
 theorem capV_new (h128 : nc ≤ 128) {x : U64} {k : Nat} (hk : k < 5) (hx : x.val = newLo nc + 32 * k) :
@@ -162,41 +177,46 @@ theorem w1v_vsRelA_st (P : BootLay1 kb ib nc) :
   have h128 : nc ≤ 128 := P.w0.nc128
   have hk := P.w0.kbw
   have hR := P.kbR
-  refine w1vFM_out ?_
+  have hk64 := P.w0.kb64
   cases hb with
-  | asid hi hh => rw [atAF_valA hk hh]; omega
+  | asid hi hh =>
+    refine w1vS_mem ?_ ?_ <;> (try unfold Aligned) <;> (rw [atAF_valA hk hh]; omega)
   | pool p lo hp hl =>
     have e : p.val = PLn := hp
-    rw [peAF_valA (by omega) hl, e]; omega
+    refine w1vS_mem ?_ ?_ <;> (try unfold Aligned) <;> (rw [peAF_valA (by omega) hl, e]; omega)
   | pt p i hp hi =>
     have e := w1Tb_val hp
-    rw [peAF_valA (by omega) hi]; omega
+    refine w1vS_mem ?_ ?_ <;> (try unfold Aligned) <;> (rw [peAF_valA (by omega) hi]; omega)
   | high y i hy hi =>
     obtain rfl : y = bwv HWn := hy
-    rw [waHW, peAF_valA (by rw [vH1]; norm_num) hi, vH1]; omega
+    refine w1vS_mem ?_ ?_ <;> (try unfold Aligned) <;>
+      (rw [waHW, peAF_valA (by rw [vH1]; norm_num) hi, vH1]; omega)
 
 theorem w1v_extVsRelA_st (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
     ExtVsRelA w1Pp w1Tb w1vX w1vY w1vT2 w1vSh2 (bL.mem SV) (w1vSA kb ib nc now mt sl) := by
   refine (w1v_extVsRelA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hI).of_mem fun b hb => ?_
   have h128 : nc ≤ 128 := P.w0.nc128
-  refine w1vFM_out (Or.inr ?_)
   cases hb with
   | s2lo r i hr hi =>
     obtain rfl : r = bwv S2n := hr
-    rw [peAF_valA (by rw [vS2]; norm_num) hi, vS2]; omega
+    refine w1vS_mem ?_ (Or.inr ?_) <;> (try unfold Aligned) <;>
+      (rw [peAF_valA (by rw [vS2]; norm_num) hi, vS2]; omega)
   | s2hi r i hr hi =>
     obtain rfl : r = bwv S2n := hr
     have e : (wa (bwv S2n) 4096#u64).val = S2n + 4096 := by rw [waWin_valA (by rw [vS2]; norm_num), vS2]
-    rw [peAF_valA (by omega) hi, e]; omega
+    refine w1vS_mem ?_ (Or.inr ?_) <;> (try unfold Aligned) <;> (rw [peAF_valA (by omega) hi, e]; omega)
   | s2pt t i ht hi =>
     obtain rfl : t = bwv T2n := ht
-    rw [peAF_valA (by rw [vT2]; norm_num) hi, vT2]; omega
+    refine w1vS_mem ?_ (Or.inr ?_) <;> (try unfold Aligned) <;>
+      (rw [peAF_valA (by rw [vT2]; norm_num) hi, vT2]; omega)
   | wl0 y hy =>
     obtain rfl : y = bwv HWn := hy
-    rw [peAF_valA (by rw [vHW]; norm_num) (by decide), vHW]; omega
+    refine w1vS_mem ?_ (Or.inr ?_) <;> (try unfold Aligned) <;>
+      (rw [peAF_valA (by rw [vHW]; norm_num) (by decide), vHW]; omega)
   | wlo y i hy hi =>
     obtain rfl : y = bwv HWn := hy
-    rw [peAF_valA (by rw [vHW]; norm_num) (by omega), vHW]; omega
+    refine w1vS_mem ?_ (Or.inr ?_) <;> (try unfold Aligned) <;>
+      (rw [peAF_valA (by rw [vHW]; norm_num) (by omega), vHW]; omega)
 
 end st
 

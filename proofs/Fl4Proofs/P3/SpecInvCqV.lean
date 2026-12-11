@@ -255,7 +255,7 @@ theorem sq4_fl4Awaken : IK SQ4 (fl4Awaken (Z := Unit)) := by
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
     have h1' : SQ4 σ1 := by
-      rcases h1 with rfl | ⟨n, bd, hs⟩
+      rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
       · exact ih
       · exact sq4_sendSignal n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
     exact h1'

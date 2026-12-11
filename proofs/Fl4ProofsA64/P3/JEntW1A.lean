@@ -207,17 +207,19 @@ theorem w1_restA : SchedRestA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt
     have hk := P.w0.kbw
     have hv : (wa kb 8#u64).val = kb.val + 8 := by
       rw [wa_valP]; have : (8#u64 : U64).val = 8 := rfl; rw [this]; omega
-    show w1M kb ib nc r now mt sl uw (wa kb 8#u64) = 0#u64
+    have := P.w0.kb64
+    refine (w1S_m_val hv (by omega)).trans ?_
     rw [w1M_ksOld P (o := 8) (by omega) hv (by omega) (by omega) (by omega)]
-    exact hW.curD
+    exact (bootS_mem P.w0 _).symm.trans hW.curD
   domTime := by
     have hk := P.w0.kbw
     have hv : (wa kb 16#u64).val = kb.val + 16 := by
       rw [wa_valP]; have : (16#u64 : U64).val = 16 := rfl; rw [this]; omega
-    show 72057594037927935#64 = (w1M kb ib nc r now mt sl uw (wa kb 16#u64)).bv
-    rw [w1M_ksOld P (o := 16) (by omega) hv (by omega) (by omega) (by omega)]
-    show 72057594037927935#64 = (bL.mem S0 (wa kb 16#u64)).bv
-    rw [hW.domT]; rfl
+    have := P.w0.kb64
+    have e : bL.mem S1 (wa kb 16#u64) = w1M kb ib nc r now mt sl uw (wa kb 16#u64) := w1S_m_val hv (by omega)
+    show 72057594037927935#64 = (bL.mem S1 (wa kb 16#u64)).bv
+    rw [e, w1M_ksOld P (o := 16) (by omega) hv (by omega) (by omega) (by omega)]
+    rw [← bootS_mem P.w0 (wa kb 16#u64), hW.domT]; rfl
   prio t ht := by
     rcases w1T P ht with h | rfl
     · obtain ⟨c, hc, rfl⟩ := bootT_of hL h
@@ -250,8 +252,11 @@ include hK P hW in
 /-- **`IrqRelA` at `w1`** (module docstring). -/
 theorem w1_irqRelA : IrqRelA (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) where
   st i hi := by
-    show irqStOfA (irqW (BitVec.ofNat 13 i.val).toNat) = irqStOfA (w1M kb ib nc r now mt sl uw (irqWordA kb i))
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+    have hk64 := P.w0.kb64
+    have e : bL.mem S1 (irqWordA kb i) = w1M kb ib nc r now mt sl uw (irqWordA kb i) :=
+      w1S_m_val (n := kb.val + 224 + 8 * i.val) (irqWordA_val hK.fit hi) (by omega)
+    show irqStOfA (irqW (BitVec.ofNat 13 i.val).toNat) = irqStOfA (bL.mem S1 (irqWordA kb i))
+    rw [e, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
       w1M_ks P (o := 224 + 8 * i.val) (by omega) (by rw [irqWordA_val hK.fit hi]; omega)]
     unfold ksW1
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show (224 + 8 * i.val - 224) / 8 = i.val by omega]
@@ -365,7 +370,19 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     all_goals exact absurd hp (Set.notMem_empty _)
   cv := w1_cvA hL hK P
   pml := w1_pmlA hL hK P
-  vs := w1_vsRelA P
+  vs := (w1_vsRelA P).of_mem fun b hb => by
+    have hk := P.w0.kbw
+    have hR := P.kbR
+    have hk64 := P.w0.kb64
+    cases hb with
+    | asid hi hh => exact w1S_m (by show (atAF kb hi).val % 8 = 0; rw [atAF_valA hk hh]; omega)
+    | pool p lo hp hl =>
+      have e : p.val = PLb := hp
+      exact w1S_m (by show (peAF p lo).val % 8 = 0; rw [peAF_valA (by omega) hl, e]; omega)
+    | pt p i hp hi =>
+      have e := w1Tb_val hp
+      exact w1S_m (by show (peAF p i).val % 8 = 0; rw [peAF_valA (by omega) hi]; omega)
+    | high y i hy hi => exact absurd hy (Set.notMem_empty _)
   ext := ExtVsRelA.empty _ _ _ _ _
   vsu := w1_vsuA hL hK P
 

@@ -78,7 +78,7 @@ theorem ptMap_vsuA {tcbs : Set U64}
     (hfa : ∀ w, FootA (L := L) Z s2 w → Aligned w)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {Ω T Sg : Set U64} (hO : OSOK T Ω Sg OS)
     {sl : U64} {ptr asid1 base : U64}
-    (F2 : SlotFrA (L := L) OS sl (.PageTable ptr true asid1 base) s s2)
+    (F2 : SlotFrA (L := L) OS sl (.PageTable ptr true asid1 base) s s2) (hsl : IsSlotA Z.th sl)
     (hPC : PtCapInA Z (L.mem s)) (hnt : ptr ∉ Z.S1) (hnt2 : ptr ∉ Z.T2) (hpal : ptr.val % 4096 = 0)
     (hpy : ∀ y ∈ Z.Y, wa y 4096#u64 ≠ ptr)
     (hinv : ∀ i : U64, i.val < 512 → dBitA (L.mem s (peAF ptr i)) 0 = false)
@@ -131,6 +131,7 @@ theorem ptMap_vsuA {tcbs : Set U64}
   refine J2.1.vsu.of_link J2.1.vs J2.1.ext.xal (Or.inl hp) hi hnt hpal hpy hm3 hold2 (by rw [hv]; exact hdv) ?_
     (fun b hb => hkeep b (.nslot b (.ext b hb))) (fun b hb => hkeep b (AsidWordsA.foot (L := L) hb)) hP ?_ ?_
     ⟨r0, hact2, Or.inl ⟨htag, hr0, hwalk2⟩⟩
+    (hpm := ⟨sl, hsl, by rw [capAtA_eq]; exact F2.1⟩)
   · intro j hj h
     have hne : peAF ptr j ≠ peAF p i := fun e =>
       hnt ((peAF_injA_s hpal (R.al_mod hp) hj hi e).1 ▸ hp)

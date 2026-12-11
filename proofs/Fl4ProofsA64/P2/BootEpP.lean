@@ -132,7 +132,8 @@ theorem w1_atM {hi : U64} (hh : hi.val < 128) :
     (w1S kb ib nc r now mt sl uw).m (atAF kb hi) = if hi.val = 0 then bwv PLb else 0#u64 := by
   have hk := P.w0.kbw
   have hv := atAF_v P hh
-  show w1M kb ib nc r now mt sl uw _ = _
+  have := P.w0.kb64
+  refine (w1S_m_val hv (by omega)).trans ?_
   by_cases e : hi.val = 0
   · rw [if_pos e, w1M_ks P (o := 772352) (by omega) (by omega)]
     unfold ksW1; rw [if_neg (by omega), if_pos rfl]

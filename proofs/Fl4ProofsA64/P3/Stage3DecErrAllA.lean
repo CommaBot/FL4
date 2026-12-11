@@ -5,7 +5,7 @@ P3 (aarch64, A64-P3 Stage 3 assembly): **`DecErrSpecA` for every cap**, from the
 Named premises: the union of the pieces', none new. [P] `ArchTotal`, `ArchPlat`, `ArchKeepsA`, `MaxSpi`, `IrqPlatA`,
 `ScCfgTimeAgreeA`, `VcpuPlatAgreeA`, `VcpuArchKeepsA`, `A64FrameMasks`, `hfan`, `hv`, `S2IpaE`, `numDomains = 1`;
 [S] `numNodes = 1`, `hCs`, `hCsN`, the VCPU `hNoS2` / `hAgreeWS` / `hAgreeRun`; [J] `hsb`, `hYAs`, `hFI`, `hcO`, `hD`,
-`hPtMap`, `hFrMap`, `hAsidAssign`. Taken from the record here: `PtCapInA`, `hvcR`, the Domain piece's
+`hAsidAssign`. Taken from the record here: `PtMapSiteA` (`VsUniqA.out`), `PtCapInA`, `hvcR`, the Domain piece's
 schedule facts.
 
 New module.
@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.Stage3DecErrUtA
 import Fl4ProofsA64.P3.Stage3DecErrVsA
 import Fl4ProofsA64.P3.Stage3DecErrTcbA
 import Fl4ProofsA64.P3.Stage3DecErrVcpuA
+import Fl4ProofsA64.P3.Stage3VsArmFactsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.ReplyErr
@@ -53,7 +54,6 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.decErrSpecA
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base →
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
@@ -84,9 +84,24 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.decErrSpecA
     refine ⟨?_, (hpl.disj_tcb v hv _ hcurT 24#u64 K (by decide) (by omega)).symm⟩
     have := (hpl.disj_tcb v hv _ hcurT 0#u64 K (by decide) (by omega)).symm
     rwa [h0] at this
+  -- the decode-site facts of an unmapped table cap, from the record (`VsUniqA.out`)
+  have hPtMap : PtMapSiteA st Z H OS σ s := by
+    intro u hu ptr asid va hcap
+    have hsl : IsSlotA Z.th u := by
+      by_contra hn
+      have h0 := J.j5.2.2 u hu hn
+      rw [hcap] at h0
+      cases h0
+    have out := J.j.1.vsu.out u hsl ptr asid va ((capAtA_eq (st := st) _ _).trans hcap)
+    have hH := J.ptHeapA hu hcap
+    refine ⟨J.unmPtA hu hcap, ?_, fun h => (J.ptOffRootsA hH ptr (Or.inr h)).1 rfl⟩
+    rintro (h | ⟨r, hr, h | h⟩)
+    · exact out.2 h
+    · exact (J.ptOffRootsA hH r (Or.inl hr)).1 h
+    · exact (J.ptOffRootsA hH r (Or.inl hr)).2 h
   refine DecErrSpecA.of_groups (DecErrSpecPA.untyped hA J hfm hfan hv) (DecErrSpecPA.cnode hA J)
     (DecErrSpecPA.schedCtl hA hT J hsb)
-    (DecErrSpecPA.archVs K J hvcR hYAs hIpa J.ptCapIn hFI hcO hD hPtMap hFrMap hAsidAssign)
+    (DecErrSpecPA.archVs K J hvcR hYAs hIpa J.ptCapIn hFI hcO hD hPtMap hAsidAssign)
     (DecErrSpecPA.rest_of J.j.1.place ?_)
   intro info buf r1 e x s' a' mi sl c excaps buffer args h1' h2 h3 h4 hd hne hR
   -- the open Rest caps: page tables, Domain, IRQControl, Thread, SchedContext, VCPU

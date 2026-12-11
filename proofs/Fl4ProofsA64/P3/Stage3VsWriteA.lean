@@ -549,6 +549,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       symL := symL
       fhOK := fun t ht => by
         rw [capE _ (hsub _ (isSlot_fhA ((J.sr.thT t).2 ht)))]; exact J.fhOK t ht
+      vfh := J.vfh.keepW (fun t ht => (J.sr.thT t).2 ht) fun y hy => capE y (hsub y hy)
       zwf := DelInvA.keepW J.zwf fun y hy => capE y (hsub y hy)
       schedValid := J.schedValid.ofVs HS
       utWin := J.utWin.keepA capE

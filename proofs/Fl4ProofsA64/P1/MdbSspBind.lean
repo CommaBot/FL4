@@ -50,14 +50,17 @@ structure DMV (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc : Se
   isc : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s))
   vr : ValidReplies st H s'
   sym : SymL st H Cs s'
+  wo : WritesIn st s s' (SspWO st H Cs Vc s)
 
 theorem DMD.toV {p q : U64} {s s' : S} (d : DMD st H Cs p s s') : DMV st H Cs Vc p q s s' :=
-  ⟨SspW.ofD d.w, fun x hp _ hl => d.lv x hp hl, d.idle, d.isc, d.vr, d.sym⟩
+  { w := SspW.ofD d.w, lv := fun x hp _ hl => d.lv x hp hl, idle := d.idle, isc := d.isc, vr := d.vr, sym := d.sym,
+    wo := SspWO.ofD d.w }
 
 theorem DMV.trans {p q : U64} {s1 s2 s3 : S} (d1 : DMV st H Cs Vc p q s1 s2) (d2 : DMV st H Cs Vc p q s2 s3) :
     DMV st H Cs Vc p q s1 s3 :=
-  ⟨SspW.trans d1.w d2.w, fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl), d2.idle.trans d1.idle,
-    d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+  { w := SspW.trans d1.w d2.w, lv := fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl),
+    idle := d2.idle.trans d1.idle, isc := d2.isc.trans d1.isc, vr := d2.vr, sym := d2.sym,
+    wo := SspWO.trans d1.wo d2.wo }
 
 theorem DMV.thenD {p q : U64} {s1 s2 s3 : S} (d1 : DMV st H Cs Vc p q s1 s2) (d2 : DMD st H Cs p s2 s3) :
     DMV st H Cs Vc p q s1 s3 :=
@@ -219,15 +222,38 @@ end mig
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
 
 set_option maxHeartbeats 4000000 in
-/-- **`bind_tcb sc t` is a `DMV t sc` step with `BlkOK` at its end** (module docstring). -/
-theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t : U64)
+/-- **`bind_tcb sc t` up to the unblock check, in continuation form** (`bind_tcb.pre` without `RUN_VCPU t = 0`): the
+continuation runs at the state `s4` after it, with `BlkOK`, the binding, the scheduler action, the current and idle threads,
+the current thread's state and queue words, the `DMV t sc` step from `s` and every thread's `STATE` / `RUN_VCPU` words. -/
+theorem schedcontext.bind_tcb.preG (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t : U64)
     (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s)
     (ht : t ∈ H.tcbs) (hsc : sc ∈ H.scs) (hsc0 : sc ≠ 0#u64)
     (ht0 : L.mem s (scA t) = 0#u64) (hc0 : L.mem s (scTcbA sc) = 0#u64)
     (hbA : BlockedR (L.mem s (stA t)) → sc ∈ Ac) (hti : L.idleW s ≠ t)
     (hrv : L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (runVcpuA t) ∈ Vc)
-    (hVc : ∀ v ∈ Vc, VcWords H.omega H.frame v) :
-    schedcontext.bind_tcb st ar s a sc t ⦃ r => (BK r.1) ∧ DMV st H Cs Vc t sc s r.1 ⦄ := by
+    (hVc : ∀ v ∈ Vc, VcWords H.omega H.frame v)
+    (K : S → A → Result (S × A)) (P : S × A → Prop)
+    (hK : ∀ (s4 : S) (a1 : A), (BK s4) → L.mem s4 (scA t) = sc → L.actionW s4 = L.actionW s → L.curW s4 = L.curW s →
+      L.idleW s4 = L.idleW s → L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) →
+      L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) → DMV st H Cs Vc t sc s s4 → RvSt st H.tcbs s s4 →
+      K s4 a1 ⦃ r => P r ⦄) :
+    (do
+      let s1 ← obj.Tcb.set_sc st t s sc
+      let s2 ← obj.Sc.set_tcb st sc s1 t
+      let i ← obj.Sc.cpu st sc s2
+      let (s3, a1) ← smp.migrate_tcb st ar s2 a t i
+      let b ← sporadic.sc_sporadic st s3 sc
+      let s4 ←
+        if b then
+          do
+          let b1 ← sporadic.sc_active st s3 sc
+          if b1 then
+            let s5 ← sched.cur_sc st s3
+            let b2 ← core.cmp.PartialEq.ne.trait_default obj.Sc.Insts.CoreCmpPartialEqSc sc s5
+            if b2 then sporadic.unblock_check st s3 sc else ok s3
+          else ok s3
+        else ok s3
+      K s4 a1) ⦃ r => P r ⦄ := by
   have C := LvC.of_blk h
   obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
   have hz : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
@@ -263,7 +289,6 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
     · exact absurd (by rw [e2]; exact ht0) (hB.resume e1)
     · exact hbA e
   -- the two writes
-  unfold schedcontext.bind_tcb
   step with obj.Tcb.set_sc.wr as ⟨s1, e1⟩
   step with obj.Sc.set_tcb.wr as ⟨s2, e2⟩
   subst e1 e2
@@ -343,6 +368,22 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
       · exact Or.inr (Or.inr (DbgIT.lv G2 (fun y k hk => by rw [(e2t y k hk).2]; decide) hx)))
   have WA : WritesIn st s s3 (fun b => (b = scA t ∨ b = scTcbA sc) ∨ (b = affA t ∨ DbgW st H.tcbs Cs s2 b ∨
       (L.mem s2 (runVcpuA t) ≠ 0#u64 ∧ b = ownA (L.mem s2 (runVcpuA t))))) := W2.trans w3
+  have off : ∀ y ∈ H.tcbs, ∀ K : U64, (K.val = 3328 ∨ K.val = 3592 ∨ K.val = 3672) →
+      L.mem s3 (wa y K) = L.mem s (wa y K) := fun y hy K hK => by
+    have hK1 : K.val < 4096 := by omega
+    refine WA.mem_eq (field_aligned (hT y hy) hK1 (by omega)) ?_
+    rintro ((e | e) | e | hd | ⟨h0', e⟩)
+    · exact field_ne (K2 := 3464#u64) (hT y hy) hta hK1 (by simp) (fun _ => by simp; omega) e
+    · exact out_ne_field (K := K) ho hy (hT y hy) hK1 (congrArg UScalar.val e)
+    · exact field_ne (K2 := 3520#u64) (hT y hy) hta hK1 (by simp) (fun _ => by simp; omega) e
+    · exact notDbgW_field (K := K) hT h2.nodes hy hK1 ⟨by omega, by omega⟩ hd
+    · exact out_ne_field (K := K) (q.omega _ (howV h0').1) hy (hT y hy) hK1 (congrArg UScalar.val e)
+  have rv3 : RvSt st H.tcbs s s3 := fun y hy =>
+    ⟨by rw [stA_eq]; exact off y hy _ (Or.inl (by simp)), off y hy 3672#u64 (Or.inr (Or.inr (by simp)))⟩
+  have stc3 : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := by
+    rw [stA_eq]; exact off _ q.curT _ (Or.inl (by simp))
+  have iqc3 : L.mem s3 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
+    rw [inqA_eq]; exact off _ q.curT _ (Or.inr (Or.inl (by simp)))
   have EM : EpM st H s s3 := EpM.ofK (ep_keptX h WA fun b _ hb => by
     rcases hb with (rfl | rfl) | (rfl | (⟨y, hy, rfl | rfl⟩ | ⟨c, hc, rfl⟩) | ⟨h0', rfl⟩)
     · exact Or.inr (Or.inl ⟨t, ht, 3464#u64, by simp, rfl⟩)
@@ -374,9 +415,19 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
     · exact notDbgW_field (K := 3464#u64) hT h2.nodes hI (by simp) ⟨by simp, by simp⟩ hd
     · exact out_ne_field (K := 3464#u64) (q.omega _ (howV h0').1) hI hia (by simp)
         (congrArg UScalar.val e)
+  have wO : WritesIn st s s3 (SspWO st H Cs Vc s) :=
+    SspWO.trans (((W2.mono fun b hb => by
+        rcases hb with rfl | rfl
+        · exact Or.inl (Or.inl ⟨t, ht, 3464#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
+        · exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))) : WritesIn st s s2 (SspWO st H Cs Vc s)))
+      (w3.mono fun b hb => by
+        rcases hb with rfl | hd | ⟨h0', rfl⟩
+        · exact Or.inl (Or.inl ⟨t, ht, 3520#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
+        · exact Or.inr (Or.inl hd)
+        · exact Or.inr (Or.inr ⟨_, by rw [rv2]; exact hrv (by rw [← rv2]; exact h0'), rfl⟩))
   have d3 : DMV st H Cs Vc t sc s s3 := by
     refine ⟨SspW.trans (((W2.mono fun b hb => ?_) : WritesIn st s s2 (SspW st H Cs Vc s)))
-      (w3.mono fun b hb => ?_), fun x hxt hxs hl => ?_, dk.idle, isc3, VR.donK hX.2.1 dk, Y3⟩
+      (w3.mono fun b hb => ?_), fun x hxt hxs hl => ?_, dk.idle, isc3, VR.donK hX.2.1 dk, Y3, wO⟩
     · rcases hb with rfl | rfl
       · exact Or.inl (Or.inl ⟨t, ht, 3464#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
       · exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))
@@ -393,13 +444,31 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
           · exact hxs e
           · exact LiveQ.ne0 h0 hl e
           · exact hq e) hl
+  have ec3 : L.curW s3 = L.curW s := by
+    have hN := q.nodes _ q.cur
+    have o0 : layout.node.CUR_THREAD.val < 4288 := by rw [curth0]; omega
+    have o8 : layout.node.CUR_THREAD.val % 8 = 0 := by rw [curth0]
+    unfold LawfulStore.curW
+    rw [WA.2.1, nodeAt_of_ksb WA.1]
+    refine WA.mem_eq (nodeAt_aligned hN o0 o8) ?_
+    rintro ((e | e) | e | hd | ⟨h0', e⟩)
+    · exact node_ne_field hN o0 ht hta (K := 3464#u64) (by simp) (e.trans (scA_eq t))
+    · exact out_ne_node ho q.cur hN o0 (congrArg UScalar.val e)
+    · exact node_ne_field (K := 3520#u64) hN o0 ht hta (by simp) e
+    · have e2 : L.nodeAt s (L.cpu s) layout.node.CUR_THREAD = L.nodeAt s2 (L.cpu s2) layout.node.CUR_THREAD := by
+        rw [W2.2.1, nodeAt_of_ksb W2.1]
+      rw [e2] at hd
+      exact notDbgW_node C2.tcb C2.nodes C2.cur o0 (by rw [curth0]; omega) hd
+    · exact out_ne_node (q.omega _ (howV h0').1) q.cur hN o0 (congrArg UScalar.val e)
   -- the sporadic unblock check
   step with sporadic.sc_sporadic.spec as ⟨b, eb⟩
   refine WP.spec_bind (Pₘ := fun s4 => (BK s4) ∧ DMV st H Cs Vc t sc s s4 ∧ L.mem s4 (scA t) = sc ∧
-      L.actionW s4 = L.actionW s) ?_ ?_
+      L.actionW s4 = L.actionW s ∧ RvSt st H.tcbs s s4 ∧ L.curW s4 = L.curW s ∧ L.idleW s4 = L.idleW s ∧
+      L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) ∧ L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s))) ?_ ?_
   · have ok3 : (ok s3 : Result S) ⦃ s4 => (BK s4) ∧ DMV st H Cs Vc t sc s s4 ∧ L.mem s4 (scA t) = sc ∧
-        L.actionW s4 = L.actionW s ⦄ :=
-      (WP.spec_ok _).2 ⟨BK3, d3, sc3, by rw [ea3, ea2]⟩
+        L.actionW s4 = L.actionW s ∧ RvSt st H.tcbs s s4 ∧ L.curW s4 = L.curW s ∧ L.idleW s4 = L.idleW s ∧
+        L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) ∧ L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) ⦄ :=
+      (WP.spec_ok _).2 ⟨BK3, d3, sc3, by rw [ea3, ea2], rv3, ec3, dk.idle, stc3, iqc3⟩
     split
     · step with sporadic.sc_active.val as ⟨b1, eb1⟩
       split
@@ -418,7 +487,7 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
             hSCin.node_out h3.omega h3.cur hN' (by rw [rp]; omega) (by rw [rp])
           refine WP.spec_mono (WP.spec_and (sporadic.unblock_check.all s3 t sc h3 hB3 hX3 hS3 hSg3 ht sc3.symm hsc0
             hAc) (sporadic.unblock_check.fr hW ⟨aR, oR⟩)) fun s4 hh => ?_
-          obtain ⟨⟨h4, hB4, hX4, hS4, hSg4, ea4, -, -, f4, -⟩, w4⟩ := hh
+          obtain ⟨⟨h4, hB4, hX4, hS4, hSg4, ea4, ec4, ei4, f4, -⟩, w4⟩ := hh
           have dd : DMD st H Cs t s3 s4 := DMD.ofNone BK3 h0 d3.sym d3.vr
             (WritesIn.mono w4 fun b hb => by
               rcases hb with hb | rfl
@@ -430,11 +499,34 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
               · exact Or.inl ⟨layout.node.REPROGRAM, by rw [rp]; omega, by rw [rp]; omega, by rw [rp]; omega,
                   rfl⟩)
           exact ⟨⟨⟨Q3, R3, h4⟩, hB4, hX4, hS4, hSg4⟩, d3.thenD dd,
-            by rw [scA_eq, f4 t ht _ (by simp) (by simp), ← scA_eq]; exact sc3, by rw [ea4, ea3, ea2]⟩
+            by rw [scA_eq, f4 t ht _ (by simp) (by simp), ← scA_eq]; exact sc3, by rw [ea4, ea3, ea2],
+            rv3.trans fun y hy => ⟨by rw [stA_eq]; exact f4 y hy _ (by simp) (by simp),
+              f4 y hy 3672#u64 (by simp) (by simp)⟩,
+            ec4.trans ec3, ei4.trans dk.idle,
+            (by rw [stA_eq]; exact f4 _ q.curT _ (by simp) (by simp) : L.mem s4 (stA (L.curW s)) =
+              L.mem s3 (stA (L.curW s))).trans stc3,
+            (by rw [inqA_eq]; exact f4 _ q.curT _ (by simp) (by simp) : L.mem s4 (inqA (L.curW s)) =
+              L.mem s3 (inqA (L.curW s))).trans iqc3⟩
         · exact ok3
       · exact ok3
     · exact ok3
-  rintro s4 ⟨BK4, d4, sc4, ea4⟩
+  rintro s4 ⟨BK4, d4, sc4, ea4, rv4, ec4, ei4, st4, iq4⟩
+  exact hK s4 a1 BK4 sc4 ea4 ec4 ei4 st4 iq4 d4 rv4
+
+set_option maxHeartbeats 4000000 in
+/-- **`bind_tcb sc t` is a `DMV t sc` step with `BlkOK` at its end, keeping every thread's `STATE` and `RUN_VCPU` words.** -/
+theorem schedcontext.bind_tcb.dmvG (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t : U64)
+    (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s)
+    (ht : t ∈ H.tcbs) (hsc : sc ∈ H.scs) (hsc0 : sc ≠ 0#u64)
+    (ht0 : L.mem s (scA t) = 0#u64) (hc0 : L.mem s (scTcbA sc) = 0#u64)
+    (hbA : BlockedR (L.mem s (stA t)) → sc ∈ Ac) (hti : L.idleW s ≠ t)
+    (hrv : L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (runVcpuA t) ∈ Vc)
+    (hVc : ∀ v ∈ Vc, VcWords H.omega H.frame v) :
+    schedcontext.bind_tcb st ar s a sc t ⦃ r => (BK r.1) ∧ DMV st H Cs Vc t sc s r.1 ∧ RvSt st H.tcbs s r.1 ⦄ := by
+  have hna : L.actionW s ≠ t := fun e => h.2.1.act (e ▸ ht) (by rw [e]; exact ht0)
+  unfold schedcontext.bind_tcb
+  refine schedcontext.bind_tcb.preG hA a sc t h h0 Y VR ht hsc hsc0 ht0 hc0 hbA hti hrv hVc _ _ ?_
+  intro s4 a1 BK4 sc4 ea4 _ _ _ _ d4 rv4
   obtain ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ := id BK4
   -- resume
   have tc4 : L.mem s4 (scTcbA sc) = t := by
@@ -445,11 +537,14 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
     rw [tc4]
     exact ⟨ht, h4.omega _ ((objs_omega hX4.1 hSg4.sub).2 sc hsc).2.1, hX4.2.2.core sc hsc,
       by rw [ea4]; exact hna⟩
-  refine WP.spec_bind (schedcontext.resume.dmd hA t a1 sc BK4 h0 d4.sym d4.vr hres) ?_
-  rintro ⟨s5, a2⟩ hh
-  simp only [WP.uncurry'_pair] at hh
+  refine WP.spec_bind (WP.spec_and (schedcontext.resume.dmd hA t a1 sc BK4 h0 d4.sym d4.vr hres) (WP.spec_and
+    (schedcontext.resume.fld hA s4 a1 sc Q4 R4 h4 hres (K := 3328#u64) (by simp) (by simp) (by simp) (by simp))
+    (schedcontext.resume.fld hA s4 a1 sc Q4 R4 h4 hres (K := 3672#u64) (by simp) (by simp) (by simp) (by simp)))) ?_
+  rintro ⟨s5, a2⟩ ⟨hh, f5a, f5b⟩
+  simp only [WP.uncurry'_pair] at hh f5a f5b
   try simp only [WP.uncurry'_pair]
   obtain ⟨d5, BK5⟩ := hh
+  have rv5 : RvSt st H.tcbs s s5 := rv4.trans fun y hy => ⟨by rw [stA_eq]; exact f5a y hy, f5b y hy⟩
   obtain ⟨⟨Q5, R5, h5⟩, hB5, hX5, hS5, hSg5⟩ := id BK5
   -- enqueue if schedulable
   step with sched.is_schedulable.spec' as ⟨b3, eb3⟩
@@ -457,22 +552,41 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
   · rename_i hb3
     obtain ⟨hrun, hbd, hrl, hrm⟩ := eb3 hb3
     have hA5 : L.mem s5 (scA t) ∈ Ac := (hS5.act _ (hX5.2.2.bound t ht hbd).1).2 hrm
-    refine WP.spec_bind (WP.spec_and (sched.enqueue.sch s5 t Q5 R5 h5 hB5 hSg5 ht (fun _ => hrl) (fun _ => hrun)
-      (fun _ => hbd) (fun _ => hA5)) (K8.sched.enqueue.kwB8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits)
-        (Es := ∅) s5 t h5 ht)) ?_
-    rintro s6 ⟨⟨p6, -, -, -⟩, fw6⟩
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (sched.enqueue.sch s5 t Q5 R5 h5 hB5 hSg5 ht (fun _ => hrl)
+      (fun _ => hrun) (fun _ => hbd) (fun _ => hA5)) (K8.sched.enqueue.kwB8 (Sg := H.frame) (Scs := H.scs)
+        (Z := H.scBits) (Es := ∅) s5 t h5 ht)) (WP.spec_and
+      (sched.enqueue.fld s5 t h5 ht (K := 3328#u64) (by simp) (by simp) (by simp) (by simp))
+      (sched.enqueue.fld s5 t h5 ht (K := 3672#u64) (by simp) (by simp) (by simp) (by simp)))) ?_
+    rintro s6 ⟨⟨⟨p6, -, -, -⟩, fw6⟩, f6a, f6b⟩
+    have rv6 : RvSt st H.tcbs s s6 := rv5.trans fun y hy => ⟨by rw [stA_eq]; exact f6a y hy, f6b y hy⟩
     have BK6 : BK s6 := ⟨p6.inv, p6.bnd, hX5.fr p6.fr, hS5.fr p6.fr, hSg5.fr p6.fr⟩
     have d6 : DMD st H Cs t s5 s6 :=
       DMD.ofNone BK5 h0 d5.sym d5.vr (K8.Foot.d (K8.FootB.foot fw6)) (LvF.of_fr (LvC.of_blk BK5) p6.fr)
     obtain ⟨⟨Q6, R6, h6⟩, hB6, hX6, hS6, hSg6⟩ := id BK6
-    refine WP.spec_bind (WP.spec_and (sched.reschedule_required.sch s6 Q6 R6 h6 hB6 hSg6)
-      (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s6 h6)) ?_
-    rintro s7 ⟨⟨p7, -, -, -⟩, fw7⟩
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (sched.reschedule_required.sch s6 Q6 R6 h6 hB6 hSg6)
+      (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s6 h6)) (WP.spec_and
+      (sched.reschedule_required.fldX s6 Q6 R6 h6 hB6 hSg6 (K := 3328#u64) (by simp) (by simp) (by simp) (by simp))
+      (sched.reschedule_required.fldX s6 Q6 R6 h6 hB6 hSg6 (K := 3672#u64) (by simp) (by simp) (by simp) (by simp)))) ?_
+    rintro s7 ⟨⟨⟨p7, -, -, -⟩, fw7⟩, f7a, f7b⟩
+    have rv7 : RvSt st H.tcbs s s7 := rv6.trans fun y hy => ⟨by rw [stA_eq]; exact f7a y hy, f7b y hy⟩
     have BK7 : BK s7 := ⟨p7.inv, p7.bnd, hX6.fr p7.fr, hS6.fr p7.fr, hSg6.fr p7.fr⟩
     have d7 : DMD st H Cs t s6 s7 :=
       DMD.ofNone BK6 h0 d6.sym d6.vr (K8.Foot.d fw7) (LvF.of_fr (LvC.of_blk BK6) p7.fr)
-    exact (WP.spec_ok _).2 ⟨BK7, ((d4.thenD d5).thenD d6).thenD d7⟩
-  · exact (WP.spec_ok _).2 ⟨BK5, d4.thenD d5⟩
+    exact (WP.spec_ok _).2 ⟨BK7, ((d4.thenD d5).thenD d6).thenD d7, rv7⟩
+  · exact (WP.spec_ok _).2 ⟨BK5, d4.thenD d5, rv5⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`bind_tcb sc t` is a `DMV t sc` step with `BlkOK` at its end** (module docstring). -/
+theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t : U64)
+    (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s)
+    (ht : t ∈ H.tcbs) (hsc : sc ∈ H.scs) (hsc0 : sc ≠ 0#u64)
+    (ht0 : L.mem s (scA t) = 0#u64) (hc0 : L.mem s (scTcbA sc) = 0#u64)
+    (hbA : BlockedR (L.mem s (stA t)) → sc ∈ Ac) (hti : L.idleW s ≠ t)
+    (hrv : L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (runVcpuA t) ∈ Vc)
+    (hVc : ∀ v ∈ Vc, VcWords H.omega H.frame v) :
+    schedcontext.bind_tcb st ar s a sc t ⦃ r => (BK r.1) ∧ DMV st H Cs Vc t sc s r.1 ⦄ :=
+  WP.spec_mono (schedcontext.bind_tcb.dmvG hA a sc t h h0 Y VR ht hsc hsc0 ht0 hc0 hbA hti hrv hVc)
+    fun _ h => ⟨h.1, h.2.1⟩
 
 end ST
 end R

@@ -64,16 +64,59 @@ theorem bind_swap {s : S} {sc t : U64} (ha : Aligned (scA t)) (hb : Aligned (scT
   rw [L.mem_wr_val hb hb', L.mem_wr_val ha hb', L.mem_wr_val ha hb', L.mem_wr_val hb hb']
   split_ifs with h1 h2 <;> first | rfl | omega
 
-/-- seL4 `schedContext_bindTCB` of an SC bound to no thread and a thread with
-no SC.  A thread with no SC is `Sch` only if blocked (on IPC, a notification
-or a reply); then the SC must be active (the decode checks that a blocked
-thread's SC is released). -/
-theorem schedcontext.bind_tcb.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- **`migrate_tcb`'s footprint keeps the node's `CUR_THREAD` and `IDLE_THREAD` words and every `IN_QUEUES` field**
+(it writes the thread's affinity and debug-list words only). -/
+theorem migrate_keep_ci {s s' : S} {t : U64} (hT : TcbPlaced T) (hN : ∀ c ∈ Cs, NodePlaced st T s c)
+    (hc : L.cpu s ∈ Cs) (ht : t ∈ T) (hw : WritesIn st s s' (fun b => b = affA t ∨ DbgW st T Cs s b)) :
+    L.curW s' = L.curW s ∧ L.idleW s' = L.idleW s ∧ ∀ y ∈ T, L.mem s' (inqA y) = L.mem s (inqA y) := by
+  have hnd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ 88 →
+      L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := fun o ho h8 h88 => by
+    rw [hw.2.1, nodeAt_of_ksb hw.1]
+    refine hw.mem_eq (nodeAt_aligned (hN _ hc) ho h8) ?_
+    rintro (h | h)
+    · exact node_ne_field (hN _ hc) ho ht (hT t ht) (K := 3520#u64) (by simp) (h.trans (affA_eq t))
+    · exact notDbgW_node hT hN hc ho h88 h
+  refine ⟨by unfold LawfulStore.curW; exact hnd _ (by rw [curth0]; omega) (by rw [curth0]) (by rw [curth0]; omega),
+    by unfold LawfulStore.idleW; exact hnd _ (by rw [idle8]; omega) (by rw [idle8]) (by rw [idle8]; omega),
+    fun y hy => ?_⟩
+  rw [inqA_eq]
+  refine hw.mem_eq (field_aligned (hT y hy) (by simp) (by simp)) ?_
+  rintro (h | h)
+  · exact field_ne (K2 := 3520#u64) (hT y hy) (hT t ht) (by simp) (by simp) (fun _ => by simp) (h.trans (affA_eq t))
+  · exact notDbgW_field hT hN hy (by simp) ⟨by simp, by simp⟩ h
+
+/-- **`bind_tcb` up to the sporadic unblock check, with a free tail `K`** (the two writes, `migrate_tcb`, the
+conditional `unblock_check`): the middle state `s4` is `BlkOK`, the thread's `SC` is `sc`, and the scheduler's
+`SCHED_ACTION`, `CUR_THREAD`, `IDLE_THREAD` words and the current thread's `STATE` and `IN_QUEUES` words are as in `s`.
+The tail `K` (`resume` and the enqueue) is any continuation proved from those facts (Rule-R split of
+`schedcontext.bind_tcb.blk`; no premises). -/
+theorem schedcontext.bind_tcb.pre {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
     (sc t : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (ht : t ∈ T) (hsc : sc ∈ Scs) (hsc0 : sc ≠ 0#u64)
     (ht0 : L.mem s (scA t) = 0#u64) (hc0 : L.mem s (scTcbA sc) = 0#u64)
     (hbA : BlockedR (L.mem s (stA t)) → sc ∈ Ac)
-    (hrv : L.mem s (runVcpuA t) = 0#u64) :  -- a64: `t` runs no VCPU (`migrate_tail`)
-    schedcontext.bind_tcb st ar s a sc t ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
+    (hrv : L.mem s (runVcpuA t) = 0#u64)
+    (K : S → A → Result (S × A)) (P : S × A → Prop)
+    (hK : ∀ (s4 : S) (a1 : A), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s4 → L.mem s4 (scA t) = sc →
+      L.actionW s4 = L.actionW s → L.curW s4 = L.curW s → L.idleW s4 = L.idleW s →
+      L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) → L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) →
+      K s4 a1 ⦃ r => P r ⦄) :
+    (do
+      let s1 ← obj.Tcb.set_sc st t s sc
+      let s2 ← obj.Sc.set_tcb st sc s1 t
+      let i ← obj.Sc.cpu st sc s2
+      let (s3, a1) ← smp.migrate_tcb st ar s2 a t i
+      let b ← sporadic.sc_sporadic st s3 sc
+      let s4 ←
+        if b then
+          do
+          let b1 ← sporadic.sc_active st s3 sc
+          if b1 then
+            let s5 ← sched.cur_sc st s3
+            let b2 ← core.cmp.PartialEq.ne.trait_default obj.Sc.Insts.CoreCmpPartialEqSc sc s5
+            if b2 then sporadic.unblock_check st s3 sc else ok s3
+          else ok s3
+        else ok s3
+      K s4 a1) ⦃ r => P r ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
   have hT := h0.tcbs
   have hta := hT t ht
@@ -104,7 +147,6 @@ theorem schedcontext.bind_tcb.blk {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     · exact absurd (by rw [e2]; exact ht0) (hB.resume e1)
     · exact hbA e
   -- the two writes
-  unfold schedcontext.bind_tcb
   step with obj.Tcb.set_sc.wr as ⟨s1, e1⟩
   step with obj.Sc.set_tcb.wr as ⟨s2, e2⟩
   subst e1 e2
@@ -131,22 +173,49 @@ theorem schedcontext.bind_tcb.blk {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     rw [e, pact]
   have iq2 : L.mem s2 (inqA t) = L.mem s (inqA t) := by
     rw [inqA_eq]; exact fl2 t ht _ (by simp) (by simp) (fun _ => by simp)
+  have w2 : WritesIn st s s2 (fun b => b = scA t ∨ b = scTcbA sc) :=
+    (writesIn_wr (v := sc) (scA_aligned hta)).trans (writesIn_wr (v := t) ho.1)
+  have nd2 : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
+      L.mem s2 (L.nodeAt s2 (L.cpu s2) o) = L.mem s (L.nodeAt s (L.cpu s) o) := fun o ho8 h8 => by
+    rw [w2.2.1, nodeAt_of_ksb w2.1]
+    refine w2.mem_eq (nodeAt_aligned (h0.nodes _ h0.cur) ho8 h8) ?_
+    rintro (e | e)
+    · exact node_ne_field (h0.nodes _ h0.cur) ho8 ht hta (K := 3464#u64) (by simp) (e.trans (scA_eq t))
+    · exact out_ne_node (h0.omega _ hm) h0.cur (h0.nodes _ h0.cur) ho8 (congrArg UScalar.val e)
+  have ec2 : L.curW s2 = L.curW s := by
+    unfold LawfulStore.curW; exact nd2 _ (by rw [curth0]; omega) (by rw [curth0])
+  have ei2 : L.idleW s2 = L.idleW s := by
+    unfold LawfulStore.idleW; exact nd2 _ (by rw [idle8]; omega) (by rw [idle8])
+  have hct : L.curW s ∈ T := h0.curT
+  have stc2 : L.mem s2 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := by
+    rw [stA_eq]; exact fl2 _ hct _ (by simp) (by simp) (fun _ => by simp)
+  have iqc2 : L.mem s2 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
+    rw [inqA_eq]; exact fl2 _ hct _ (by simp) (by simp) (fun _ => by simp)
   -- migration
   step with obj.Sc.cpu.spec as ⟨cpu, ecpu⟩
   have hc' : cpu ∈ Cs := by rw [ecpu, core2]; exact hcore
-  refine WP.spec_bind (migrate_tail hA s2 a sc t cpu Q R h2 hB2 hX2 hS2 hSg2 ht (by rw [iq2]; exact htq)
-    (by rw [iq2]; exact htr) hc' hsc (fun _ => by rw [sc2, ecpu])
-    ((fl2 t ht 3672#u64 (by simp) (by simp) (fun _ => by simp)).trans hrv)) ?_
-  rintro ⟨s3, a1⟩ ⟨⟨⟨Q3, R3, h3⟩, hB3, hX3, hS3, hSg3⟩, -, -, -, sc3, -, ea3⟩
+  have hrv2 : L.mem s2 (runVcpuA t) = 0#u64 := (fl2 t ht 3672#u64 (by simp) (by simp) (fun _ => by simp)).trans hrv
+  refine WP.spec_bind (WP.spec_and (migrate_tail hA s2 a sc t cpu Q R h2 hB2 hX2 hS2 hSg2 ht (by rw [iq2]; exact htq)
+    (by rw [iq2]; exact htr) hc' hsc (fun _ => by rw [sc2, ecpu]) hrv2)
+    (smp.migrate_tcb.frame hA s2 a t cpu h2.tcbs h2.nodes
+      ⟨hX2.1.2.2.tm.dn, hX2.1.2.2.tm.dp, hX2.1.2.2.tm.dh⟩ (h2.aff t ht) hc' ht hrv2)) ?_
+  rintro ⟨s3, a1⟩ ⟨⟨⟨⟨Q3, R3, h3⟩, hB3, hX3, hS3, hSg3⟩, st3, -, -, sc3, -, ea3⟩, mw3, -, -⟩
   try simp only [WP.uncurry'_pair]
   rw [sc2] at sc3
+  obtain ⟨ec3, ei3, iq3⟩ := migrate_keep_ci h2.tcbs h2.nodes h2.cur ht mw3
+  have ec3' : L.curW s3 = L.curW s := ec3.trans ec2
+  have ei3' : L.idleW s3 = L.idleW s := ei3.trans ei2
+  have stc3 : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := (st3 _ hct).trans stc2
+  have iqc3 : L.mem s3 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := (iq3 _ hct).trans iqc2
   -- the sporadic unblock check
   step with sporadic.sc_sporadic.spec as ⟨b, eb⟩
   refine WP.spec_bind (Pₘ := fun s4 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s4 ∧ L.mem s4 (scA t) = sc ∧
-      L.actionW s4 = L.actionW s) ?_ ?_
+      L.actionW s4 = L.actionW s ∧ L.curW s4 = L.curW s ∧ L.idleW s4 = L.idleW s ∧
+      L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) ∧ L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s))) ?_ ?_
   · have ok3 : (ok s3 : Result S) ⦃ s4 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s4 ∧ L.mem s4 (scA t) = sc ∧
-        L.actionW s4 = L.actionW s ⦄ :=
-      (WP.spec_ok _).2 ⟨⟨⟨Q3, R3, h3⟩, hB3, hX3, hS3, hSg3⟩, sc3, by rw [ea3, ea2]⟩
+      L.actionW s4 = L.actionW s ∧ L.curW s4 = L.curW s ∧ L.idleW s4 = L.idleW s ∧
+      L.mem s4 (stA (L.curW s)) = L.mem s (stA (L.curW s)) ∧ L.mem s4 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) ⦄ :=
+      (WP.spec_ok _).2 ⟨⟨⟨Q3, R3, h3⟩, hB3, hX3, hS3, hSg3⟩, sc3, by rw [ea3, ea2], ec3', ei3', stc3, iqc3⟩
     split
     · step with sporadic.sc_active.val as ⟨b1, eb1⟩
       split
@@ -156,13 +225,31 @@ theorem schedcontext.bind_tcb.blk {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
         split
         · refine WP.spec_mono (sporadic.unblock_check.all s3 t sc h3 hB3 hX3 hS3 hSg3 ht sc3.symm hsc0
             ((hS3.act sc hsc).2 (eb1 hb1))) fun s4 hh => ?_
-          obtain ⟨h4, hB4, hX4, hS4, hSg4, ea4, -, -, f4, -⟩ := hh
+          obtain ⟨h4, hB4, hX4, hS4, hSg4, ea4, ec4, ei4, f4, -⟩ := hh
           exact ⟨⟨⟨Q3, R3, h4⟩, hB4, hX4, hS4, hSg4⟩, by rw [scA_eq, f4 t ht _ (by simp) (by simp), ← scA_eq]; exact sc3,
-            by rw [ea4, ea3, ea2]⟩
+            by rw [ea4, ea3, ea2], by rw [ec4, ec3'], by rw [ei4, ei3'],
+            by rw [stA_eq, f4 _ hct _ (by simp) (by simp), ← stA_eq]; exact stc3,
+            by rw [inqA_eq, f4 _ hct _ (by simp) (by simp), ← inqA_eq]; exact iqc3⟩
         · exact ok3
       · exact ok3
     · exact ok3
-  rintro s4 ⟨⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩, sc4, ea4⟩
+  rintro s4 ⟨⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩, sc4, ea4, ec4, ei4, stc4, iqc4⟩
+  exact hK s4 a1 ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ sc4 ea4 ec4 ei4 stc4 iqc4
+
+/-- seL4 `schedContext_bindTCB` of an SC bound to no thread and a thread with
+no SC.  A thread with no SC is `Sch` only if blocked (on IPC, a notification
+or a reply); then the SC must be active (the decode checks that a blocked
+thread's SC is released). -/
+theorem schedcontext.bind_tcb.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (sc t : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (ht : t ∈ T) (hsc : sc ∈ Scs) (hsc0 : sc ≠ 0#u64)
+    (ht0 : L.mem s (scA t) = 0#u64) (hc0 : L.mem s (scTcbA sc) = 0#u64)
+    (hbA : BlockedR (L.mem s (stA t)) → sc ∈ Ac)
+    (hrv : L.mem s (runVcpuA t) = 0#u64) :  -- a64: `t` runs no VCPU (`migrate_tail`)
+    schedcontext.bind_tcb st ar s a sc t ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
+  have hna : L.actionW s ≠ t := fun e => h.2.1.act (e ▸ ht) (by rw [e]; exact ht0)
+  unfold schedcontext.bind_tcb
+  refine schedcontext.bind_tcb.pre hA s a sc t h ht hsc hsc0 ht0 hc0 hbA hrv _ _ ?_
+  rintro s4 a1 ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ sc4 ea4 - - - -
   -- resume
   have tc4 : L.mem s4 (scTcbA sc) = t := by
     have := (hX4.2.2.bound t ht (by rw [sc4]; exact hsc0)).2.1; rwa [sc4] at this

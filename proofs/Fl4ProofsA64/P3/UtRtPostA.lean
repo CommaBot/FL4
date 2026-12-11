@@ -90,6 +90,12 @@ theorem utNewCap_ptA {n : Nat} {b u p asid va : U64} {mp d : Bool}
         | cases h
   cases h
 
+theorem utNewCap_ptNe8A {n : Nat} {b u p asid va : U64} {mp d : Bool}
+    (h : newCapA n b u d = .PageTable p mp asid va) : n ≠ 8 := by
+  rintro rfl
+  unfold newCapA at h
+  simp at h
+
 theorem utNewCap_eptA {n : Nat} {b u p l mp asid va} {d : Bool}
     (h : newCapA n b u d = .Ept p l mp asid va) : n = 13 ∧ p = b := by
   unfold newCapA at h
@@ -471,14 +477,37 @@ theorem utRt_postA
     · exact utExtVs_growA V0 E0 G
     · show VsUniqA (utRtThA Z.th false nt us aligned win) Z.Pp _ _ _ Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ'
       rw [H'.ksb]
-      refine utGrow_vsUniqA V0 E0 G J.j.1.vsu (fun y hy ptr asid va mp h => ?_) (fun y hy r hU => ?_)
+      refine utGrow_vsUniqA V0 E0 G J.j.1.vsu (fun y hy ptr asid va mp h => ?_)
+        (fun y0 hy0 ptr asid va hc0 => ?_) (fun y hy r hU => ?_)
         (fun y hy r hU => ?_)
       · rcases capOld y hy _ h (fun _ _ _ _ e => by cases e) (fun e => by cases e) with hh | ⟨j, hj, k⟩
         · exact Or.inl hh
-        · obtain ⟨rfl, rfl⟩ := utNewCap_ptA k
-          refine Or.inr ⟨rfl, fun hT => ?_⟩
+        · have n8 := utNewCap_ptNe8A k
+          obtain ⟨rfl, rfl⟩ := utNewCap_ptA k
           have v := newV _ ⟨j, hj, rfl⟩
-          rcases hoff _ (Or.inr (Or.inr (Or.inl hT))) with g | g <;> omega
+          refine Or.inr ⟨rfl, fun hT => ?_, fun hT => ?_⟩
+          · rcases hT with hS | ⟨h8, -⟩
+            · rcases hoff _ (Or.inr (Or.inl hS)) with g | g <;> omega
+            · exact n8 h8
+          · rcases hoff _ (Or.inr (Or.inr (Or.inl hT))) with g | g <;> omega
+      · -- an old unmapped table cap names no table of the creation window (the untyped's free part)
+        have hyO : y0 ∈ OS := hsub y0 hy0
+        obtain ⟨G0, par, hT0⟩ := J.sys.sysl.sys.stz.1.1.tu
+        have hphys := RngKeyA.pt ptr false asid va
+        have hcc : capA st s y0 = .PageTable ptr false asid va := by
+          rw [← capAtA_eq]; exact hc0
+        have hb := utRt_baseOffA hT0.ut hx hc hyO (by rw [hcc]; exact hphys.1) (by rw [hcc]; exact hphys.2.1)
+        have hp : ptrA (capA st s y0) = ptr := by
+          have := clsA_pt ptr false asid va
+          rw [hcc]; exact congrArg Prod.fst this
+        rw [hp] at hb
+        intro hT
+        have hS : ptr ∉ Z.S1 := (J.j.1.vsu.out y0 hy0 ptr asid va hc0).1
+        rcases hT with hS' | ⟨-, j, hj, e⟩
+        · exact hS hS'
+        · have v := newV _ ⟨j, hj, rfl⟩
+          rw [← e] at v
+          omega
       · have oldRoot : ∀ y, IsSlotA Z.th y → ∀ r, RootKindA r (capAtA (L.mem s) y) →
             ∀ j < win, r ≠ bjA aligned (zA nt.val us) j := by
           intro y hy' r hk j hj e

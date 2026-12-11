@@ -138,18 +138,27 @@ theorem w0_wordsA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).
     ∃ c < nc, TcbWordsA (bL.mem (bootS kb ib nc r now mt)) t (tcbW ib c) := by
   obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P ht (K := 0#u64) (k := 0) rfl (by omega)
   refine ⟨c, hc, fun x o ho _ hx => ?_⟩
-  exact tcbV P hc ho (by omega)
+  exact (bootS_mem P x).trans (tcbV P hc ho (by omega))
 
 theorem w1_wordsA (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) :
-    ∃ c < nc, TcbWordsA (w1M kb ib nc r now mt sl uw) t (tcbW ib c) := by
+    ∃ c < nc, TcbWordsA (w1S kb ib nc r now mt sl uw).m t (tcbW ib c) := by
   obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 ht (K := 0#u64) (k := 0) rfl (by omega)
   refine ⟨c, hc, fun x o ho h' hx => ?_⟩
   have := P.w0.ibw
-  rw [w1M_idle P (by omega) (by omega) (by omega)]
-  exact tcbV P.w0 hc ho (by omega)
+  have h0 := P.w0.ib4k
+  by_cases hal : Aligned x
+  · rw [w1S_m hal, w1M_idle P (by omega) (by omega) (by omega)]
+    exact tcbV P.w0 hc ho (by omega)
+  · have hn : ¬ x.val % 8 = 0 := hal
+    exact (BS.m_un _ hal).trans (tcbW_un (by omega)).symm
 
-theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1M kb ib nc r now mt sl uw) (bwv RTb) (rtW ib) :=
-  fun x o ho _ hx => w1M_rt P ho (by rw [hx, vRT])
+theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1S kb ib nc r now mt sl uw).m (bwv RTb) (rtW ib) := by
+  intro x o ho _ hx
+  have hv : x.val = RTb + o := by rw [hx, vRT]
+  by_cases hal : Aligned x
+  · exact (w1S_m hal).trans (w1M_rt P ho hv)
+  · have hn : ¬ x.val % 8 = 0 := hal
+    exact (BS.m_un _ hal).trans (rtW_un (by omega)).symm
 
 theorem w1_tvcpuA {t : U64} (P : BootLay1 kb ib nc) (ht : t ∈ (w1H kb ib nc).tcbs) (hp : TcbAddr t) :
     bL.mem (w1S kb ib nc r now mt sl uw) (core.num.U64.wrapping_add t 3664#u64) = 0#u64 := by
@@ -730,6 +739,15 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P (hT t ht) (K := 0#u64) (k := 0) rfl (by omega)
         exact Or.inl (nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
           by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩))
+      vfh := fun t ht => by
+        obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P (hT t ht) (K := 0#u64) (k := 0) rfl (by omega)
+        refine ⟨?_, ?_⟩
+        · rw [nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+            by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩)]
+          exact VfhC.null
+        · rw [nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_TIMEOUT_HANDLER,
+            by simp [layout.tcb.SLOT_TIMEOUT_HANDLER], rfl⟩)]
+          exact VfhC.null
       zwf := fun y hy p zt n h => by
         rw [nul y ((Set.ext_iff.1 (bootOS_eq hL hK) y).1 hy)] at h; cases h
       schedValid := boot_schedValidA _ _ _ _ _
@@ -1037,6 +1055,28 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
             (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega)
           rw [e3, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
           exact Or.inl h
+      vfh := fun t ht => by
+        have ht' : t ∈ (w1H kb ib nc).tcbs := by rw [J.tcbs]; exact ht
+        rcases w1T P ht' with h | rfl
+        · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+          refine ⟨?_, ?_⟩
+          · rw [cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+              by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩)]
+            exact VfhC.null
+          · rw [cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_TIMEOUT_HANDLER,
+              by simp [layout.tcb.SLOT_TIMEOUT_HANDLER], rfl⟩)]
+            exact VfhC.null
+        · refine ⟨?_, ?_⟩
+          · have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+            have h := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega)
+            rw [e3, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
+            rw [h]; exact VfhC.null
+          · have e4 : layout.tcb.SLOT_TIMEOUT_HANDLER.val = 4 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+            have h := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              (i := layout.tcb.SLOT_TIMEOUT_HANDLER) (by omega)
+            rw [e4, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
+            rw [h]; exact VfhC.null
       zwf := fun y hy p zt n h =>
         absurd h (w1_no_zombie P ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).1 hy) p zt n)
       schedValid := w1_schedValidA _ _ _ _ _ _ _

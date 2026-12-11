@@ -853,6 +853,8 @@ theorem JStage3A.of_schedWrD {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
             capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := by
           unfold capA; rw [slotw _ hy _ (Or.inl rfl), slotw _ hy _ (Or.inr (Or.inl rfl))]
         rw [e]; exact J.fhOK t ht
+      vfh := J.vfh.keepW (fun t ht => (J.sr.thT t).2 ht) fun y hy => by
+        unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
       zwf := DelInvA.keepW J.zwf fun y hy => by
         unfold capA; rw [slotw y hy _ (Or.inl rfl), slotw y hy _ (Or.inr (Or.inl rfl))]
       schedValid := schedValid

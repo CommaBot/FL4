@@ -351,6 +351,41 @@ end heap
 
 /-! ## The memory at the slots -/
 
+theorem aligned_wa8 {y : U64} (hy : y.val % 8 = 0) : Aligned (wa y 8#u64) := by
+  show (wa y 8#u64).val % 8 = 0
+  have h := y.hBounds
+  simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits, UScalar.size] at h ⊢
+  omega
+
+theorem aligned_wa24 {y : U64} (hy : y.val % 8 = 0) : Aligned (wa y 24#u64) := by
+  show (wa y 24#u64).val % 8 = 0
+  have h := y.hBounds
+  simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits, UScalar.size] at h ⊢
+  omega
+
+/-- **A cap word-pair at an aligned address reads the same from `w1M` and from the store `w1S`** (the store keeps only aligned
+words). -/
+theorem capAtA_w1S {kb ib : U64} {nc : Nat} {r now mt sl : U64} {uw : U64 → U64} (y : U64) (hy : y.val % 8 = 0) :
+    capAtA (w1M kb ib nc r now mt sl uw) y = capA bst (w1S kb ib nc r now mt sl uw) y := by
+  rw [capA_w, w1S_m hy, w1S_m (aligned_wa8 hy)]
+  rfl
+
+/-- **`capAtA` over the boot memory is `capA` at the boot store state** (every address: `bootS_mem`). -/
+theorem capAtA_bootS {kb ib : U64} {nc : Nat} {r now mt : U64} (P : BootLay kb ib nc) (y : U64) :
+    capAtA (bootM kb ib nc r now mt) y = capA bst (bootS kb ib nc r now mt) y := by
+  rw [capA_w]
+  show CapRt.decodeF (bootM kb ib nc r now mt y).bv (bootM kb ib nc r now mt (wa y 8#u64)).bv =
+    CapRt.decodeF ((bootS kb ib nc r now mt).m y).bv ((bootS kb ib nc r now mt).m (wa y 8#u64)).bv
+  rw [← bootS_mem P y, ← bootS_mem P (wa y 8#u64)]
+  rfl
+
+/-- **A slot of `w1OS` is 8-aligned.** -/
+theorem w1OS_al {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc) :
+    x.val % 8 = 0 := by
+  have h0 := P.w0.ib4k
+  have h1 := P.w0.kb64
+  rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;> omega
+
 section mem
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
 include P
@@ -375,7 +410,7 @@ theorem w1_revBootA {y : U64} (hy : y ∈ bootOS kb ib nc) : revA (w1M kb ib nc 
 /-- **A root CNode slot by index**: its number, its address and its cap. -/
 theorem rr_capA {idx : List Bool} (hl : idx.length = 13) :
     blvA idx < 8192 ∧ slotAddrA (specPtr (bwv RRb)) (Fl4SpecA64.ofBl idx) = rs (blvA idx) ∧
-      capAtA (w1M kb ib nc r now mt sl uw) (slotAddrA (specPtr (bwv RRb)) (Fl4SpecA64.ofBl idx)) =
+      capAtA (w1S kb ib nc r now mt sl uw).m (slotAddrA (specPtr (bwv RRb)) (Fl4SpecA64.ofBl idx)) =
         capOf nc (blvA idx) := by
   have hj : blvA idx < 8192 := by have := blvA_lt idx; rw [hl] at this; norm_num at this; exact this
   have ha : slotAddrA (specPtr (bwv RRb)) (Fl4SpecA64.ofBl idx) = rs (blvA idx) := by
@@ -396,12 +431,13 @@ theorem rtSlot_eqA {i : Nat} (hi : i < 7) :
 
 /-- **A root TCB slot's cap** (A64-Boot's `cap_rt`). -/
 theorem rt_capA {i : Nat} (hi : i < tcbSlotsA) :
-    capAtA (w1M kb ib nc r now mt sl uw) (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)) = rtCapA i := by
+    capAtA (w1S kb ib nc r now mt sl uw).m (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)) = rtCapA i := by
   unfold tcbSlotsA at hi
   have h2 := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := bwv i)
     (by rw [bwv_val (n := i) (by omega)]; exact hi)
   rw [bwv_val (n := i) (by omega)] at h2
-  rw [rtSlot_eqA hi]; exact h2
+  rw [rtSlot_eqA hi]
+  exact h2
 
 omit P in
 theorem rtW_revA {i : Nat} (hi : i < 7) : rtW ib (i * 32 + 24) = 0#u64 := by
@@ -426,12 +462,12 @@ variable (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc)
 include hL hK P
 
 theorem w1_nullBootA {y : U64} (hy : IsSlotA (bootThA kb ib nc) y) :
-    capAtA (w1M kb ib nc r now mt sl uw) y = .Null :=
+    capAtA (w1S kb ib nc r now mt sl uw).m y = .Null :=
   cap_idle P (w1_bootOSA hL hK P hy)
 
 /-- **`StateRelA` at `w1`** (module docstring). -/
 theorem w1_stateRelA (C : W1CsA kb ib nc σ) :
-    StateRelA (w1ThA kb ib nc) (w1M kb ib nc r now mt sl uw) σ where
+    StateRelA (w1ThA kb ib nc) (w1S kb ib nc r now mt sl uw).m σ where
   cnode p r' h := by
     rcases w1ThA_cases h with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hb
     · obtain rfl : r' = 13 := ObjKindA.cnode.inj e
@@ -474,8 +510,11 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
     rcases w1ThA_cases hcn with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hb
     · have hl : idx.length = 13 := ObjKindA.cnode.inj e
       obtain ⟨hj, ha, -⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
-      have e3 : w1M kb ib nc r now mt sl uw (wa (rs (blvA idx)) 24#u64) = mdbR nc (blvA idx) 24 :=
-        rs_md P hj rfl (by omega) (by omega)
+      have e3 : w1M kb ib nc r now mt sl uw (wa (rs (blvA idx)) 24#u64) = mdbR nc (blvA idx) 24 := by
+        have h24 : (24#u64 : U64).val = 24 := rfl
+        have hv : (wa (rs (blvA idx)) 24#u64).val = RRb + (32 * blvA idx + 24) := by
+          rw [wadd_val (by rw [rs_val hj, h24]; omega), rs_val hj, h24]; omega
+        exact (w1S_m_val hv (by omega)).symm.trans (rs_md P hj (K := 24#u64) (k := 24) rfl (by omega) (by omega))
       rw [ha]
       unfold revA
       rw [e3, mdbR_revA]
@@ -501,7 +540,12 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
     · cases e
     · have e3 : w1M kb ib nc r now mt sl uw (wa (slotIdx (bwv RTb) (bwv i)) 24#u64) =
           rtW ib ((bwv i).val * 32 + 24) :=
-        ts_w P (by rw [bwv_val (n := i) (by omega)]; exact hi7) rfl (by omega)
+        have h24 : (24#u64 : U64).val = 24 := rfl
+        have hv : (wa (slotIdx (bwv RTb) (bwv i)) 24#u64).val = RTb + ((bwv i).val * 32 + 24) := by
+          rw [wadd_val (by rw [slotRT (i := bwv i) (by rw [bwv_val (n := i) (by omega)]; exact hi7), h24, bwv_val (n := i) (by omega)]; omega),
+            slotRT (i := bwv i) (by rw [bwv_val (n := i) (by omega)]; exact hi7), h24]; omega
+        (w1S_m_val hv (by rw [bwv_val (n := i) (by omega)]; omega)).symm.trans
+          (ts_w P (i := bwv i) (K := 24#u64) (k := 24) (by rw [bwv_val (n := i) (by omega)]; exact hi7) rfl (by omega))
       rw [bwv_val (n := i) (by omega), rtW_revA hi7] at e3
       rw [rtSlot_eqA hi7]
       unfold revA
@@ -556,6 +600,23 @@ omit hL hK P in
 theorem w1RrSlotA_abs (j : Nat) : AbsSlotA (w1ThA kb ib nc) (w1RrSlotA j) :=
   ⟨bwv RRb, rfl, Or.inl (by simp only [w1RrSlotA, length_bitsOfA]; exact w1ThA_rr)⟩
 
+/-- **`is_original_cap` at `w1`, read through the store `w1S`** (`w1_origA` through `capAtA_w1S`'s alignment: every slot address
+of `w1ThA` is 8-aligned). -/
+theorem w1_origS (C : W1CsA kb ib nc σ) :
+    ∀ x, AbsSlotA (w1ThA kb ib nc) x →
+      σ.isOriginalCap x = revA (bL.mem (w1S kb ib nc r now mt sl uw)) (cslotAddrA x) := by
+  intro x hx
+  rw [w1_origA hL hK P C x hx]
+  have hs : cslotAddrA x ∈ w1OS kb ib nc := by
+    rw [← w1OS_eqA hL hK P]; exact AbsSlotA.isSlot (w1_placeA hL hK P) hx
+  have h0 := P.w0.ib4k
+  have h1 := P.w0.kb64
+  have hal : (cslotAddrA x).val % 8 = 0 := by
+    rcases w1OS_val P hs with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;> omega
+  unfold revA
+  show _ = ((((w1S kb ib nc r now mt sl uw).m (wa (cslotAddrA x) 24#u64)) &&& 281474976710656#u64) != 0#u64)
+  rw [w1S_m (aligned_wa24 hal)]
+
 /-- **`CdtRelA` at `w1`** (module docstring): A64-Boot's tree over the ghost `w1G nc` with the parent map `w1Par`. -/
 theorem w1_cdtRelA (C : W1CsA kb ib nc σ) :
     CdtRelA (L := bL) bst (w1ThA kb ib nc) (w1S kb ib nc r now mt sl uw) σ ⟨w1G nc, w1Par⟩ where
@@ -595,7 +656,7 @@ theorem w1_cdtRelA (C : W1CsA kb ib nc σ) :
         · rw [if_neg h0, if_neg h1, if_pos h2] at h; obtain rfl := Option.some.inj h
           exact ⟨by rw [h2]; exact w1RtSlotA_abs (i := 2) (by omega), w1RrSlotA_abs _⟩
         · rw [if_neg h0, if_neg h1, if_neg h2] at h; cases h
-  orig := w1_origA hL hK P C
+  orig := w1_origS hL hK P C
   par_slot a b e := by
     rcases w1Par_some_iff.1 e with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
     · exact ⟨_, w1RtSlotA_abs (i := 0) (by omega), cslotAddr_rt0A⟩
@@ -606,7 +667,7 @@ theorem w1_cdtRelA (C : W1CsA kb ib nc σ) :
 
 /-- **Every slot's CNode / thread cap names a `w1ThA` object at `w1`** (`JAtZA.cv`). -/
 theorem w1_cvA : ∀ y, IsSlotA (w1ThA kb ib nc) y →
-    CapValidA (w1ThA kb ib nc) (capAtA (w1M kb ib nc r now mt sl uw) y) := by
+    CapValidA (w1ThA kb ib nc) (capAtA (w1S kb ib nc r now mt sl uw).m y) := by
   intro y hy
   have hy' : y ∈ w1OS kb ib nc := by rw [← w1OS_eqA hL hK P]; exact hy
   show CapValidA _ (capA bst (w1S kb ib nc r now mt sl uw) y)
