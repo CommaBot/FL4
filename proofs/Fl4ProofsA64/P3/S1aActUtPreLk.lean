@@ -59,14 +59,14 @@ theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} (R : RunCtx
   have m2 : (core.num.U64.wrapping_mul 2#u64 32#u64).val = 64 := by
     rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
   have h53 : (wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)).val = cn.val + 32 * (53#u64 : U64).val := by
-    rw [waL cn _ 1696 m53 (by omega)]; simp
+    rw [core.num.U64.wrapping_add_val_eq, m53]; simp [U64.size_def, U64.numBits]; omega
   have h2 : (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)).val = cn.val + 32 * (2#u64 : U64).val := by
-    rw [waL cn _ 64 m2 (by omega)]; simp
+    rw [core.num.U64.wrapping_add_val_eq, m2]; simp [U64.size_def, U64.numBits]; omega
   have ne : ib ≠ 0#u64 := M.ibne
   refine ⟨?_, rc_lookupSlot R.cnode hcn (by simp) h53, ?_, rc_msgInfoRetype M.info, rc_ipcBuffer R, ?_⟩
   · rw [tcb_reg_eqA]; exact congrArg ok M.cptr
   · rw [capA_eq]; exact congrArg ok M.capUT
-  · rw [lookup_extra_caps_congr (st := bst) s c ib _ { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } rfl]
+  · rw [lookup_extra_caps_congr (st := bst) s c ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } rfl]
     exact rc_extraCaps R ne hcn (k := 2#u64) (by simp) h2 M.w122
 end
 
