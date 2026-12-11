@@ -3,6 +3,7 @@ import Fl4ProofsA64.P1.S1aActCloseK
 import Fl4ProofsA64.P1.S1aActUtDecFr0
 import Fl4ProofsA64.P3.UtRetVcpuA
 import Fl4ProofsA64.P3.S1aBudArch
+import Fl4ProofsA64.P3.S1aActUtPreGeom
 
 /-!
 P3 (aarch64, W36 slot 1): **the statement of main-line step 3, the Retype of a Thread (TCB) into root slot `1001`** (`Step3Stmt`; the `Post_3` bundle `Post3`, the write set `W3`).
@@ -63,6 +64,8 @@ def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K :
     BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
     KTab AR1 Kt KLv → CurScRun (rcPre s c) c sc →
+    TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn)) →
+    extra = rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)) → slot = tcbSrc cn →
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
