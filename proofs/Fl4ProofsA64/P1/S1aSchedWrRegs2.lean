@@ -26,21 +26,26 @@ section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
   {Cs : Set U64} {A : Type _} {ar : machine.Arch A}
 
-/-- `appendPickV`'s writes miss every word of `Ω`. -/
-theorem AppendPickW.keep_omega {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s s' : S} {r t : U64}
-    (w : WritesIn st s s' (AppendPickW st s r t)) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hr : r ∈ T) (ht : t ∈ T)
-    {b : U64} (hb : b ∈ Ω) : L.mem s' b = L.mem s b := by
+/-- `appendPickV`'s footprint holds no word of `Ω`. -/
+theorem AppendPickW.not_omega {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s : S} {r t : U64}
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hr : r ∈ T) (ht : t ∈ T) {b : U64} (hb : b ∈ Ω) :
+    ¬ AppendPickW st s r t b := by
   have ho := h.omega b hb
   have hN := h.nodes _ h.cur
   have hmem : ∀ x ∈ [r, t], x ∈ T := by
     intro x hx; simp at hx; rcases hx with rfl | rfl <;> assumption
-  refine w.mem_eq ho.1 ?_
   rintro (⟨x, hx, e | e⟩ | e | e | ⟨o, -, hlt, -, e⟩)
   · have := nextA_inside (h.tcbs x (hmem x hx)) .Sched; have := ho.2.1 x (hmem x hx); rw [e] at this; omega
   · have := prevA_inside (h.tcbs x (hmem x hx)) .Sched; have := ho.2.1 x (hmem x hx); rw [e] at this; omega
   · have := ho.2.1 r hr; rw [e, inqA_val (h.tcbs r hr)] at this; omega
   · have := ho.2.1 t ht; rw [e, inqA_val (h.tcbs t ht)] at this; omega
   · have := ho.2.2 _ h.cur; rw [e, nodeAt_val hN hlt] at this; omega
+
+/-- `appendPickV`'s writes miss every word of `Ω`. -/
+theorem AppendPickW.keep_omega {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s s' : S} {r t : U64}
+    (w : WritesIn st s s' (AppendPickW st s r t)) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hr : r ∈ T) (ht : t ∈ T)
+    {b : U64} (hb : b ∈ Ω) : L.mem s' b = L.mem s b :=
+  w.mem_eq (h.omega b hb).1 (AppendPickW.not_omega h hr ht hb)
 
 /-- The state after `restart_caller` and the two register copies: `t`'s `FAULT_IP` and `SP_EL0` from `r`'s `X4` and `X5`. -/
 def wrRegs2 (st : machine.Store S) [L : LawfulStore st] (s : S) (r t : U64) : S :=

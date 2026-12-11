@@ -35,8 +35,6 @@ theorem wr6_keep_omega {rl : List (U64 × U64)} (h : SchedQueuesInv bst T Cs Ω 
   intro b hb
   have ho := h.omega b hb
   have hN := h.nodes _ h.cur
-  have hmem : ∀ x ∈ [r, t], x ∈ T := by
-    intro x hx; simp at hx; rcases hx with rfl | rfl <;> assumption
   have fr : ∀ K : U64, K.val < 4096 → wa r K ≠ b := fun K hK e =>
     out_ne_field ho hr (h.tcbs r hr) hK (congrArg UScalar.val e)
   have ft : ∀ K : U64, K.val < 4096 → wa t K ≠ b := fun K hK e =>
@@ -64,12 +62,7 @@ theorem wr6_keep_omega {rl : List (U64 × U64)} (h : SchedQueuesInv bst T Cs Ω 
   · exact ft 3328#u64 (by simp) (by rw [e, stA_eq])
   · have := ho.2.2 _ h.cur; rw [e, nodeAt_val hN (by simp [layout.node.SCHED_ACTION])] at this
     simp [layout.node.SCHED_ACTION] at this
-  · rcases w with ⟨x, hx, e | e⟩ | e | e | ⟨o, -, hlt, -, e⟩
-    · have := nextA_inside (h.tcbs x (hmem x hx)) .Sched; have := ho.2.1 x (hmem x hx); rw [e] at this; omega
-    · have := prevA_inside (h.tcbs x (hmem x hx)) .Sched; have := ho.2.1 x (hmem x hx); rw [e] at this; omega
-    · have := ho.2.1 r hr; rw [e, inqA_val (h.tcbs r hr)] at this; omega
-    · have := ho.2.1 t ht; rw [e, inqA_val (h.tcbs t ht)] at this; omega
-    · have := ho.2.2 _ h.cur; rw [e, nodeAt_val hN hlt] at this; omega
+  · exact AppendPickW.not_omega h hr ht hb w
 
 /-- A word of `Ω` is kept by the `FAULT_IP` write. -/
 private theorem fip_omega (h : SchedQueuesInv bst T Cs Ω H s Q R) (hr : r ∈ T) :
