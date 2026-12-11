@@ -7,7 +7,7 @@ import Fl4ProofsA64.P3.S1aMainConsts
 /-!
 P3 (aarch64, W36 slot 4): **`main_run_5`: the closed five-step prefix of the main line** (`main_run_4`, then the user step and `TCBConfigure` on the new TCB).
 
-`MainRun5Post` = `MainRun4Post … ∧` the run, the exit state `y5`, `RunCtx`, the write set from `y3`, `Main6` (what step 6 reads, `main_seam56`)
+`MainRun5Post` = `MainRun4Post … ∧` the run, the exit state `y5`, `RunCtx`, the write set from `y3`, `Main6` (what step 6 reads, `main_seam56`),
 the `syscall` equation that pins `y5` from `y4` and `SysPlace` at `y5`. The run, `y4` and its equation are those of `main_run_4`: `main_step45` is run from the same `y3`, and its own
 step-4 exit is `y4` (`syscall` is a function).
 Premises: those of `cfg_two_step` only: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S]. New file only.
