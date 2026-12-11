@@ -72,6 +72,10 @@ theorem os_apart_node {kb : U64} (hks : HeapKsOff H kb) (hsp : SlotPlaced H OS) 
 
 end leaves
 
+theorem scA_val' {t : U64} (h : TcbAddr t) : (scA t).val = t.val + 3464 := by
+  have := h.fits
+  simp [scA, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+
 section sspw
 variable {H : Heap} {OS : Set U64}
 
@@ -94,7 +98,7 @@ theorem sspW_os {kb : U64} (hok : HeapOK H) (hsp : SlotPlaced H OS) (hks : HeapK
     exact os_apart_tcb hok hsp ht (by omega) (by omega)
   · have v : b.val = t.val + 3448 := by rw [e, prioA_val htA]
     exact os_apart_tcb hok hsp ht (by omega) (by omega)
-  · have v : b.val = t.val + 3464 := by rw [e, scA_val htA]
+  · have v : b.val = t.val + 3464 := by rw [e, scA_val' htA]
     exact os_apart_tcb hok hsp ht (by omega) (by omega)
   · have v : b.val = sc.val + 24 := by
       rw [e]; unfold scTcbA
