@@ -47,6 +47,8 @@ theorem main_step8 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       -- the thread that yielded: `Running`, queued, alone in the ready queue of priority 255
       bL.mem y (stA p.t) = sched.TS_RUNNING ∧ bL.mem y (inqA p.t) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) p.t ∧
       WritesIn bst z y (Step8W p z) ∧ Step8Vals p z y ∧
+      -- the charged SC's `consumed` word is rewritten with its value
+      bL.mem y (wa p.sc layout.sc.CONSUMED) = bL.mem z (wa p.sc layout.sc.CONSUMED) ∧
       SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot := by
   obtain ⟨Q, Rq, sq⟩ := sqi_of_exit exit
   obtain ⟨Ac, blk⟩ := exit_blk exit
@@ -339,7 +341,7 @@ theorem main_step8 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have curx : bL.curW x = p.t :=
     (nd layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans R.cur
   have exK := ex
-  obtain ⟨-, -, -, einv, ecs, econs, eact, erep, -, einqr, -, era, erat, eidl, eks, ecp, -, etm, erh⟩ := ex
+  obtain ⟨-, -, -, einv, ecs, econs, eact, erep, -, einqr, esc8, era, erat, eidl, eks, ecp, -, etm, erh⟩ := ex
   rw [curx] at einqr
   have stv : (stA p.t).val = p.t.val + 3328 := vStA R.taddr
   have hT : TcbPlaced g1.H.tcbs := hqx.tcbs
@@ -423,7 +425,19 @@ theorem main_step8 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     exact h
   have RY : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib y :=
     YieldExitK.runCtx exK rIn (fun e => hIdle (eidle.symm.trans e)) xfl xty xsc xcn xib xibc
-  exact ⟨y, fin.1, fin.2, RY, ⟨b, a', hsys⟩, rrun, einqr, rq, wr7, vals, hplace⟩ -- audit:anon-ok ∃/∧, no structure
+  have sc8 : bL.mem y (wa p.sc layout.sc.CONSUMED) = bL.mem z (wa p.sc layout.sc.CONSUMED) := by
+    have e8 : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
+    have v : (wa p.sc layout.sc.CONSUMED).val = p.sc.val + 8 := waL p.sc _ 8 e8 (by omega)
+    have xz : bL.mem x (wa p.sc layout.sc.CONSUMED) = bL.mem z (wa p.sc layout.sc.CONSUMED) :=
+      kx _ (by unfold Aligned; omega) (by have := S.scT; omega)
+    rw [esc8, xz]
+    exact UScalar.eq_of_val_eq (by
+      rw [core.num.U64.wrapping_add_val_eq]
+      have : (bL.mem z (wa p.sc layout.sc.CONSUMED)).val < UScalar.size UScalarTy.U64 := by
+        have := (bL.mem z (wa p.sc layout.sc.CONSUMED)).hSize
+        omega
+      simpa using Nat.mod_eq_of_lt this)
+  exact ⟨y, fin.1, fin.2, RY, ⟨b, a', hsys⟩, rrun, einqr, rq, wr7, vals, sc8, hplace⟩ -- audit:anon-ok ∃/∧, no structure
 
 end
 
