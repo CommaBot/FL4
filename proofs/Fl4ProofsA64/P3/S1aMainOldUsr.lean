@@ -90,9 +90,20 @@ theorem MainOld.usr {H : Heap} {T : Set U64} {p : MainP} {y : BS} {bl rl : List 
     fun b ab h => w.2.2 b ab h
   have hc : bL.cpu (rcPre (usrS4 p.r y bl rl) p.r) = bL.cpu y := w.2.1
   have hk : bL.ksb (rcPre (usrS4 p.r y bl rl) p.r) = bL.ksb y := w.1
-  have cc : MainChgOld (p.withV { vMcp := p.vMcp, vSc := p.vSc, vScTcb := p.vScTcb, vS0a := p.vS0a, vS0b := p.vS0b,
-      vS1a := p.vS1a, vS1b := p.vS1b, vNxCn := p.vNxCn, vNxVs := p.vNxVs, vState := p.vState, vInq := p.vInq,
-      vQ255 := p.vQ255 }) (rcPre (usrS4 p.r y bl rl) p.r) :=
+  let v : MainV :=
+    { vMcp := p.vMcp
+      vSc := p.vSc
+      vScTcb := p.vScTcb
+      vS0a := p.vS0a
+      vS0b := p.vS0b
+      vS1a := p.vS1a
+      vS1b := p.vS1b
+      vNxCn := p.vNxCn
+      vNxVs := p.vNxVs
+      vState := p.vState
+      vInq := p.vInq
+      vQ255 := p.vQ255 }
+  have cc : MainChgOld (p.withV v) (rcPre (usrS4 p.r y bl rl) p.r) :=
     { nxCn := (ch _ (alC 2#u64 (by simp)) fun h => (hC _ h).1 rfl).trans inv.nxCn
       nxVs := (ch _ (alC 3#u64 (by simp)) fun h => (hC _ h).2.1 rfl).trans inv.nxVs
       scTcb := (ch _ alS fun h => (hC _ h).2.2.1 rfl).trans inv.scTcb
