@@ -56,7 +56,7 @@ structure MainP where
   a0 : U64
   t1 : U64
   a1 : U64
-  /-- the words steps 4 to 7 change (their values at the exit of step 3 are in `MainP.exit3`): `t`'s MCP and SC words, the SC's TCB word, `t`'s slot-0 / slot-1 words, the CDT successors of root slots 2 and 3, `t`'s STATE and `IN_QUEUES`, and the head word of the `(cpu, 255)` ready queue -/
+  /-- the words steps 4 to 7 change (their values at the exit of step 3 are in `MainP.AtExit3`): `t`'s MCP and SC words, the SC's TCB word, `t`'s slot-0 / slot-1 words, the CDT successors of root slots 2 and 3, `t`'s STATE and `IN_QUEUES`, and the head word of the `(cpu, 255)` ready queue -/
   vMcp : U64
   vSc : U64
   vScTcb : U64
@@ -70,15 +70,14 @@ structure MainP where
   vInq : U64
   vQ255 : U64
 
-/-- **The facts steps 4 to 7 read**, at the exit of step 3 (module docstring). -/
-structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
+/-- **The words and facts of `MainInv` that hold already before step 3 and that step 3's write set does not touch** (module docstring of `MainInv`): the old part. -/
+structure MainOld (H : Heap) (p : MainP) (y : BS) : Prop where
   -- the root CNode
   slFh : capA bst y (mainSlot p.cn 0#u64) = .Null
   slTcb : capA bst y (mainSlot p.cn 1#u64) = .Thread p.r
   slCn : capA bst y (mainSlot p.cn 2#u64) = .CNode p.cp p.crg p.cg p.cd
   slVs : capA bst y (mainSlot p.cn 3#u64) = .Pml4 p.vq true p.vm
   slSc : capA bst y (mainSlot p.cn 1000#u64) = .SchedContext p.sc p.c0
-  slNew : capA bst y (mainSlot p.cn 1001#u64) = .Thread p.t
   /-- the CDT successors of slots `2` and `3` (step 5 inserts after them) -/
   nxCn : bL.mem y (wa (mainSlot p.cn 2#u64) 24#u64) = p.vNxCn
   nxVs : bL.mem y (wa (mainSlot p.cn 3#u64) 24#u64) = p.vNxVs
@@ -86,20 +85,6 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   rMcp : bL.mem y (wa p.r 3440#u64) = 255#u64
   rPrio : bL.mem y (prioA p.r) = 255#u64
   rAff : bL.mem y (affA p.r) = bL.cpu y
-  -- the new TCB
-  tSlot0 : bL.mem y (slotIdx p.t 0#u64) = p.vS0a ∧ bL.mem y (wa (slotIdx p.t 0#u64) 8#u64) = p.vS0b
-  tSlot1 : bL.mem y (slotIdx p.t 1#u64) = p.vS1a ∧ bL.mem y (wa (slotIdx p.t 1#u64) 8#u64) = p.vS1b
-  tSlot2 : bL.mem y (slotIdx p.t 2#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 2#u64) 8#u64) = 0#u64
-  tSlot3 : bL.mem y (slotIdx p.t 3#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 3#u64) 8#u64) = 0#u64
-  tState : bL.mem y (stA p.t) = p.vState
-  tMcp : bL.mem y (wa p.t 3440#u64) = p.vMcp
-  tSc : bL.mem y (scA p.t) = p.vSc
-  tYield : bL.mem y (yieldA p.t) = 0#u64
-  tAff : bL.mem y (affA p.t) = bL.cpu y
-  tInq : bL.mem y (inqA p.t) = p.vInq
-  tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
-  tVcpu : vcpu.bound bst y p.t = ok 0#u64
-  tDom : bL.mem y (domA p.t) = p.dom
   -- the new SC
   scTcb : bL.mem y (scTcbA p.sc) = p.vScTcb
   scCore : bL.mem y (scCoreA p.sc) = bL.cpu y
@@ -130,12 +115,42 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
   domTime0 : p.dtime ≠ 0#u64
   curDom : bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = p.dom
-  -- the heap
-  tIn : p.t ∈ H.tcbs
   rscIn : p.rsc ∈ H.scs
   scIn : p.sc ∈ H.scs
-  tcbs : ∀ u ∈ H.tcbs, u = p.idl ∨ u = p.r ∨ u = p.t
   idlMcp : (bL.mem y (wa p.idl 3440#u64)).val < 256
+  dScs : p.sc.val + 128 ≤ p.rsc.val ∨ p.rsc.val + 128 ≤ p.sc.val
+  scAl : p.sc.val % 8 = 0
+  rscAl : p.rsc.val % 8 = 0
+  sc0 : p.sc ≠ 0#u64
+  rsc0 : p.rsc ≠ 0#u64
+  cnAl : p.cn.val % 8 = 0
+  cn0 : 0 < p.cn.val
+  /-- the kernel-state block base is word-aligned (`ksb` is unchanged along the line; `DOMAIN_TIME`, `CUR_DOMAIN` are `ksb + 16`, `ksb + 8`) -/
+  ksbAl : (bL.ksb y).val % 8 = 0
+  /-- the root TCB's address and its `+32` are canonical for `sxF` (boot facts; step 5 reads them) -/
+  hsx0 : sxF p.r = p.r
+  hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64
+
+/-- **The words and facts that step 3 (the Retype of the new TCB `t`) creates**: the new part. -/
+structure MainNew (H : Heap) (p : MainP) (y : BS) : Prop where
+  slNew : capA bst y (mainSlot p.cn 1001#u64) = .Thread p.t
+  -- the new TCB
+  tSlot0 : bL.mem y (slotIdx p.t 0#u64) = p.vS0a ∧ bL.mem y (wa (slotIdx p.t 0#u64) 8#u64) = p.vS0b
+  tSlot1 : bL.mem y (slotIdx p.t 1#u64) = p.vS1a ∧ bL.mem y (wa (slotIdx p.t 1#u64) 8#u64) = p.vS1b
+  tSlot2 : bL.mem y (slotIdx p.t 2#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 2#u64) 8#u64) = 0#u64
+  tSlot3 : bL.mem y (slotIdx p.t 3#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 3#u64) 8#u64) = 0#u64
+  tState : bL.mem y (stA p.t) = p.vState
+  tMcp : bL.mem y (wa p.t 3440#u64) = p.vMcp
+  tSc : bL.mem y (scA p.t) = p.vSc
+  tYield : bL.mem y (yieldA p.t) = 0#u64
+  tAff : bL.mem y (affA p.t) = bL.cpu y
+  tInq : bL.mem y (inqA p.t) = p.vInq
+  tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
+  tVcpu : vcpu.bound bst y p.t = ok 0#u64
+  tDom : bL.mem y (domA p.t) = p.dom
+  -- the heap
+  tIn : p.t ∈ H.tcbs
+  tcbs : ∀ u ∈ H.tcbs, u = p.idl ∨ u = p.r ∨ u = p.t
   -- layout
   dRsc : MainDisj bst y p.r p.t p.rsc p.cn
   dSc : MainDisj bst y p.r p.t p.sc p.cn
@@ -144,16 +159,9 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   /-- the pinned kernel-state words are outside every region a retype writes (`dpA` of each TCB, the new window, the root CNode) -/
   ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn
   ksCD : KsDisj (wa (bL.ksb y) layout.ks.CUR_DOMAIN) p.idl p.r p.t p.cn
-  dScs : p.sc.val + 128 ≤ p.rsc.val ∨ p.rsc.val + 128 ≤ p.sc.val
-  scAl : p.sc.val % 8 = 0
-  rscAl : p.rsc.val % 8 = 0
-  sc0 : p.sc ≠ 0#u64
-  rsc0 : p.rsc ≠ 0#u64
-  cnAl : p.cn.val % 8 = 0
-  cn0 : 0 < p.cn.val
-  /-- the root TCB's address and its `+32` are canonical for `sxF` (boot facts; step 5 reads them) -/
-  hsx0 : sxF p.r = p.r
-  hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64
+
+/-- **The facts steps 4 to 7 read**, at the exit of step 3 (module docstring): `MainInv` = the old part and the new part. -/
+structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop extends MainOld H p y, MainNew H p y
 
 /-- **The values of the changing words at the exit of step 3** (the `MainP` fields `vMcp … vQ255`). -/
 def MainP.AtExit3 (p : MainP) : Prop :=
