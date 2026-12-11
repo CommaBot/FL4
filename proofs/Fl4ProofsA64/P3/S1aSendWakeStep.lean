@@ -149,14 +149,15 @@ theorem rc_send_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : N
     rw [show bL.mem s2 (inqA t) = bL.mem x (inqA t) from tfld 3592#u64 (by simp) (by simp) (by simp), ctxx.inq]; exact r0
   have hN2 : NodePlaced bst g.H.tcbs s2 (bL.cpu s2) := by rw [c2]; exact hN.ksb k2
   have hW2 : EpWaiter bst e r s2 := by
-    refine ⟨(rd2 _ epA.1 (ep_t _ (Or.inl rfl))).trans hW.head, (rd2 _ epA.2 (ep_t _ (Or.inr rfl))).trans hW.tail,
-      ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · exact (rfld 3496#u64 (by simp) (by simp)).trans hW.next
-    · exact (rfld 3504#u64 (by simp) (by simp)).trans hW.prev
-    · rw [stA_eq]; exact (rfld 3328#u64 (by simp) (by simp)).trans (stA_eq r ▸ hW.state)
-    · exact (rfld 3336#u64 (by simp) (by simp)).trans hW.block
-    · exact (rfld 3360#u64 (by simp) (by simp)).trans hW.reply
-    · exact (rfld 3592#u64 (by simp) (by simp)).trans hW.inq
+    exact
+      { head := (rd2 _ epA.1 (ep_t _ (Or.inl rfl))).trans hW.head
+        tail := (rd2 _ epA.2 (ep_t _ (Or.inr rfl))).trans hW.tail
+        next := (rfld 3496#u64 (by simp) (by simp)).trans hW.next
+        prev := (rfld 3504#u64 (by simp) (by simp)).trans hW.prev
+        state := by rw [stA_eq]; exact (rfld 3328#u64 (by simp) (by simp)).trans (stA_eq r ▸ hW.state)
+        block := (rfld 3336#u64 (by simp) (by simp)).trans hW.block
+        reply := (rfld 3360#u64 (by simp) (by simp)).trans hW.reply
+        inq := (rfld 3592#u64 (by simp) (by simp)).trans hW.inq }
   -- the state after the dequeue
   set s1 := bL.wr (bL.wr (bL.wr (bL.wr s2 (nextA .Ep r) 0#u64) (prevA .Ep r) 0#u64) (epHeadA e) 0#u64) (epTSA e) 0#u64 with hs1
   have aNx : Aligned (nextA .Ep r) := field_aligned hra (by simp [nextOff]) (by simp [nextOff])
