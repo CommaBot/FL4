@@ -109,13 +109,13 @@ def MainRun9Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
       (∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst g3.H.tcbs g3.Cs y9 b ∧ b ∉ g9.H.omega) ∧
   bL.ksb y9 = KB ∧ bL.cpu y9 = 0#u64 ∧
   capA bst y9 (mainSlot (bwv RRb) 1001#u64) = .Thread TT ∧
-  -- the exit record, with `q9` pinned by the decode
-  (∃ (H9 : Heap) (q9 : BS) (a1 ad : WA),
-    g9 = { g3 with H := H9, OS := s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64,
-                   Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 } ∧
+  -- the exit record: the heap is `g3.H` with the Endpoint added, `q9` is pinned by the decode
+  (∃ (q9 : BS) (a1 ad : WA),
     syscall.budget_ok bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a = ok (true, rcPre (usrS4 RT y8 epBl epRl) RT, a1) ∧
     untyped.decode bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc (bwv RRb) epCf)
-      (.Untyped (bwv UTb) epCf.sb 8192#u64 false) (bwv IPb) (rcExtra (tcbExt (bwv RRb) epCf)) = ok (core.result.Result.Ok (), q9, ad))
+      (.Untyped (bwv UTb) epCf.sb 8192#u64 false) (bwv IPb) (rcExtra (tcbExt (bwv RRb) epCf)) = ok (core.result.Result.Ok (), q9, ad) ∧
+    g9 = { g3 with H := Function.update g3.H EP (some .ep), OS := s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64,
+                   Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 })
 
 set_option maxHeartbeats 2000000 in
 /-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
@@ -647,7 +647,22 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     rw [sl_eq 1002#u64 (by simp)]
     rw [djd] at capY
     exact capY
-  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001, hg9⟩
+  have hg9' : ∃ (q9 : BS) (a1 ad : WA),
+      syscall.budget_ok bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a = ok (true, rcPre (usrS4 RT y8 epBl epRl) RT, a1) ∧
+      untyped.decode bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc (bwv RRb) epCf)
+        (.Untyped (bwv UTb) epCf.sb 8192#u64 false) (bwv IPb) (rcExtra (tcbExt (bwv RRb) epCf)) = ok (core.result.Result.Ok (), q9, ad) ∧
+      g9 = { g3 with H := Function.update g3.H EP (some .ep), OS := s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64,
+                     Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 } := by
+    obtain ⟨H9, q9, a1, ad, e9, hb, hd⟩ := hg9
+    have eH : H9 = Function.update g3.H EP (some .ep) := by
+      have h : g9.H = H9 := by rw [e9]
+      rw [← h]
+      funext x
+      by_cases hx : x = EP
+      · rw [Function.update_apply, if_pos hx, hx]; exact hEp
+      · rw [Function.update_apply, if_neg hx]; exact same x hx
+    exact ⟨q9, a1, ad, hb, hd, eH ▸ e9⟩
+  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001, hg9'⟩
 
 end
 
