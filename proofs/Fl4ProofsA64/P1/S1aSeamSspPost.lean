@@ -133,7 +133,8 @@ theorem syscall.decode_invocation.ssp_postE (hA : P0.ArchTotal ar) (hPl : ArchPl
     (eunb : ∀ (x y : S) (c : U64), E x → (BK x) → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scTcbA c) = t →
       (∀ z ∈ H.tcbs, L.actionW x ≠ z) → L.idleW x ≠ t → schedcontext.unbind_tcb st x c = ok y →
       (∀ z ∈ H.tcbs, L.mem y (runVcpuA z) = L.mem x (runVcpuA z)) → E y)
-    (ebind : ∀ (x y : S) (a2 a3 : A) (c : U64), E x → (BK x) → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scA t) = 0#u64 →
+    (ebind : ∀ (x y : S) (a2 a3 : A) (c : U64), E x → (BK x) →
+      SymL st H Cs x → ValidReplies st H x → (L.mem x (runVcpuA t) ≠ 0#u64 → L.mem x (runVcpuA t) ∈ Vc) → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scA t) = 0#u64 →
       L.mem x (scTcbA c) = 0#u64 → (BlockedR (L.mem x (stA t)) → c ∈ Ac) → (∀ z ∈ H.tcbs, L.actionW x ≠ z) →
       L.idleW x ≠ t → schedcontext.bind_tcb st ar x a2 c t = ok (y, a3) →
       (∀ z ∈ H.tcbs, L.mem y (runVcpuA z) = L.mem x (runVcpuA z)) → E y) :
@@ -188,6 +189,6 @@ theorem syscall.decode_invocation.ssp_post (hA : P0.ArchTotal ar) (hPl : ArchPla
     (E := fun _ => True) True.intro (fun _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ => True.intro)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ _ => True.intro)
     (fun _ _ _ _ _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
