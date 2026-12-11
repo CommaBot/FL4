@@ -21,6 +21,6 @@ theorem runCtx_y2 {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} {H' 
   obtain ⟨c, -⟩ := P
   unfold CfgTwoPost at c
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rc⟩ := c
-  exact rc
+  exact rc.1
 
 end Fl4ProofsA64.P3.Wit

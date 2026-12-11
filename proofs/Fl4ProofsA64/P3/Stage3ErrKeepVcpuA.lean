@@ -24,7 +24,7 @@ theorem vcpu.decode_set_tcb.errKA (hA : ArchTotal ar) (s : S) (a : A) (vc : Std.
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 64000000 in
-theorem vcpu.decode_inject_irq.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (hst : ∀ vc', vcpu.stall_vcpu st ar s a vc' ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (vc : Std.U64) (length : Std.U64) (buf : Std.U64) :
+theorem vcpu.decode_inject_irq.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (vc : Std.U64) (hst : vcpu.stall_vcpu st ar s a vc ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (length : Std.U64) (buf : Std.U64) :
     vcpu.decode_inject_irq st ar s a vc length buf ⦃ VKeepA AR hw s ⦄ := by
   have hS : StoreTotal st := L.total
   unfold vcpu.decode_inject_irq
@@ -60,7 +60,7 @@ theorem vcpu.decode_ack_vppi.errKA (hA : ArchTotal ar) (s : S) (a : A) (vc : Std
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 64000000 in
-theorem vcpu.decode_state_transfer.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (hst : ∀ vc', vcpu.stall_vcpu st ar s a vc' ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (vc : Std.U64) (length : Std.U64) (buf : Std.U64) (ex : Array obj.Slot 3#usize) (to_frame : Bool) :
+theorem vcpu.decode_state_transfer.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (vc : Std.U64) (hst : vcpu.stall_vcpu st ar s a vc ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (length : Std.U64) (buf : Std.U64) (ex : Array obj.Slot 3#usize) (to_frame : Bool) :
     vcpu.decode_state_transfer st ar s a vc length buf ex to_frame ⦃ VKeepA AR hw s ⦄ := by
   have hS : StoreTotal st := L.total
   unfold vcpu.decode_state_transfer
@@ -78,15 +78,15 @@ theorem vcpu.decode_run.errKA (hA : ArchTotal ar) (s : S) (a : A) (vc : Std.U64)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 64000000 in
-theorem vcpu.decode.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (hst : ∀ vc', vcpu.stall_vcpu st ar s a vc' ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (lbl : Std.U64) (length : Std.U64) (vc : Std.U64) (call : Bool) (buf : Std.U64) (ex : Array obj.Slot 3#usize) :
+theorem vcpu.decode.vkA {Hw : Type} {AR : A → Hw → Prop} {hw : Hw} (hA : ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw) (vc : Std.U64) (hst : vcpu.stall_vcpu st ar s a vc ⦃ r => r.1 = s ∧ AR r.2 hw ⦄) (lbl : Std.U64) (length : Std.U64) (call : Bool) (buf : Std.U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st ar s a lbl length vc call buf ex ⦃ VKeepA AR hw s ⦄ := by
   have hS : StoreTotal st := L.total
   have h_vcpu_decode_ack_vppi := fun vc length buf => WP.spec_mono (@vcpu.decode_ack_vppi.errKA S A st ar L hA s a vc length buf) (fun _ => VKeepA.of_keep hAR0)
-  have h_vcpu_decode_inject_irq := @vcpu.decode_inject_irq.vkA S A st ar L Hw AR hw hA s a hAR0 hst
+  have h_vcpu_decode_inject_irq := @vcpu.decode_inject_irq.vkA S A st ar L Hw AR hw hA s a hAR0 vc hst
   have h_vcpu_decode_read_reg := fun vc length call buf => WP.spec_mono (@vcpu.decode_read_reg.errKA S A st ar L hA s a vc length call buf) (fun _ => VKeepA.of_keep hAR0)
   have h_vcpu_decode_run := fun vc length call buf => WP.spec_mono (@vcpu.decode_run.errKA S A st ar L hA s a vc length call buf) (fun _ => VKeepA.of_keep hAR0)
   have h_vcpu_decode_set_tcb := fun vc ex => WP.spec_mono (@vcpu.decode_set_tcb.errKA S A st ar L hA s a vc ex) (fun _ => VKeepA.of_keep hAR0)
-  have h_vcpu_decode_state_transfer := @vcpu.decode_state_transfer.vkA S A st ar L Hw AR hw hA s a hAR0 hst
+  have h_vcpu_decode_state_transfer := @vcpu.decode_state_transfer.vkA S A st ar L Hw AR hw hA s a hAR0 vc hst
   have h_vcpu_decode_write_reg := fun vc length buf => WP.spec_mono (@vcpu.decode_write_reg.errKA S A st ar L hA s a vc length buf) (fun _ => VKeepA.of_keep hAR0)
   unfold vcpu.decode
   errk_steps3
