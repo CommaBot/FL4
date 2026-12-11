@@ -63,7 +63,7 @@ theorem main_run_5 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, M⟩ :=
     main_run_4 (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr Re bits a ha
   have M' := M
-  obtain ⟨⟨P, post, run3, exit3, inv⟩, -, -, -, -, -, -, -, -, -, -, a8, es4⟩ := M'
+  obtain ⟨⟨P, post, run3, exit3, inv, -⟩, -, -, -, -, -, -, -, -, -, -, a8, es4⟩ := M'
   obtain ⟨hOS, hUq, hIP⟩ := usrFacts_y2 P
   obtain ⟨⟨-, -, hwr, R, hp3⟩, -, -, hg3⟩ := post
   have R2 := runCtx_y2 P
