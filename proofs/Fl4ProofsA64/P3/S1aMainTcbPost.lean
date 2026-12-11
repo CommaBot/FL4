@@ -99,28 +99,28 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
   have dbg_ne : layout.node.DEBUG_TCBS ≠ layout.node.CONSUMED := by simp [layout.node.DEBUG_TCBS, layout.node.CONSUMED]
   -- a word of a region: the three goals from "off `c`'s window, off every node word, off `sc`"
   have fin : ∀ b' : U64,
-      (∀ K : Nat, K < 4096 → b'.val ≠ c.val + K) →
+      (∀ K : Nat, (K = 0 ∨ K = 8 ∨ K = 64 ∨ K = 72 ∨ K = 3328 ∨ K = 3456 ∨ K = 3464 ∨ K = 3472 ∨ K = 3512 ∨ K = 3592) → b'.val ≠ c.val + K) →
       (∀ o : U64, o.val < 4288 → b' ≠ bL.nodeAt s (bL.cpu s) o) →
       b'.val ≠ sc.val + 72 → ¬ RcFoot bst c s b' ∧ b' ≠ maxA sc ∧ b' ≠ bL.nodeA s layout.node.CONSUMED := by
     intro b' h1 h2 h3
     refine ⟨fun h => ?_, fun e => h3 (by rw [e, vmax]), fun e => h2 _ cons_lt e⟩
     rcases rcFoot_val' hc h with ⟨K, hK, hl⟩ | ⟨o, ho, -, hb⟩
-    · exact h1 K (by omega) hK
+    · exact h1 K hl hK
     · exact h2 o ho hb
   have cnReg : ∀ b' : U64, cn.val ≤ b'.val → b'.val < cn.val + 2 ^ 18 →
       ¬ RcFoot bst c s b' ∧ b' ≠ maxA sc ∧ b' ≠ bL.nodeA s layout.node.CONSUMED := fun b' l1 l2 => by
-    refine fin b' (fun K hK e => ?_) (fun o ho e => ?_) (fun e => ?_)
+    refine fin b' (fun K hl e => ?_) (fun o ho e => ?_) (fun e => ?_)
     · have := G.cnc; omega
     · have := G.ncn o ho; rw [← e] at this; omega
     · have := G.cnsc; omega
   have tReg : ∀ b' : U64, t.val ≤ b'.val → b'.val < t.val + 4096 →
       ¬ RcFoot bst c s b' ∧ b' ≠ maxA sc ∧ b' ≠ bL.nodeA s layout.node.CONSUMED := fun b' l1 l2 => by
-    refine fin b' (fun K hK e => ?_) (fun o ho e => ?_) (fun e => ?_)
+    refine fin b' (fun K hl e => ?_) (fun o ho e => ?_) (fun e => ?_)
     · have := G.tct; omega
     · have := G.nt o ho; rw [← e] at this; omega
     · have := G.sct; omega
   have uReg : ∀ u b' : U64, H u = some .tcb → u.val ≤ b'.val → b'.val < u.val + 4096 →
-      (∀ K : Nat, K < 4096 → b'.val ≠ c.val + K) →
+      (∀ K : Nat, (K = 0 ∨ K = 8 ∨ K = 64 ∨ K = 72 ∨ K = 3328 ∨ K = 3456 ∨ K = 3464 ∨ K = 3472 ∨ K = 3512 ∨ K = 3592) → b'.val ≠ c.val + K) →
       ¬ RcFoot bst c s b' ∧ b' ≠ maxA sc ∧ b' ≠ bL.nodeA s layout.node.CONSUMED := fun u b' hu l1 l2 hK => by
     refine fin b' hK (fun o ho e => ?_) (fun e => ?_)
     · have := G.tcbN u hu o ho; rw [← e] at this; omega
@@ -135,7 +135,7 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
       exact cnReg b (by rw [h, v16]; omega) (by rw [h, v16]; omega)
     · have ua : u.val % 4096 = 0 := by simpa using (G.tcbs u hu).align
       have v16 : (wa nx 16#u64).val = nx.val + 16 := waV (by have := (G.tcbs u hu).fits; simp; omega)
-      refine uReg u b hu (by rw [h, v16]; omega) (by rw [h, v16]; omega) (fun K hK e => ?_)
+      refine uReg u b hu (by rw [h, v16]; omega) (by rw [h, v16]; omega) (fun K hl e => ?_)
       rw [h, v16] at e
       omega
   · have i0 : i = 0 := by omega
@@ -163,7 +163,7 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
   · have ua : u.val % 4096 = 0 := by simpa using (G.tcbs u hu).align
     have vdp : (dpA u).val = u.val + 3584 := by
       unfold dpA; rw [waV (by have := (G.tcbs u hu).fits; simp; omega)]; simp
-    refine uReg u b hu (by rw [h, vdp]; omega) (by rw [h, vdp]; omega) (fun K hK e => ?_)
+    refine uReg u b hu (by rw [h, vdp]; omega) (by rw [h, vdp]; omega) (fun K hl e => ?_)
     rw [h, vdp] at e
     omega
 
