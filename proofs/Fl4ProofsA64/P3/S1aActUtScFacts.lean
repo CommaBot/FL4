@@ -1,0 +1,115 @@
+import Fl4ProofsA64.P3.S1aActUtPostSc
+import Fl4ProofsA64.P3.S1aActUtPreFi
+import Fl4ProofsA64.P1.QueueReset
+
+/-!
+P3 (aarch64, Wave 36 slot 1): **the explicit decode parameters of the SC Retype witness, and the facts they give** (`sc_args6`, `sc_decode_params`; step (a) of the closed witness's write set).
+
+The decode of the witness's Retype message reads the six arguments `[5, 7, 0, 0, 1000, 1]`, the root CNode cap in the first extra slot, and ends in the retype `untyped.retype … false UTb 5 7 RRb 1000 1 false`. These lemmas state every datum `untyped.decode.okR0` needs at `witSuN 5 7`
+(the arguments, the object size, the destination CNode, the empty destination, the aligned base) so the retype's word-level frame and free index (`untyped.retype.factsR0`) are stated at explicit values.
+
+Premises: [W] `UtUw uw`. No [S]. New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P0.Consts
+
+noncomputable section
+
+open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
+
+variable {r mt sl : U64} {uw : U64 → U64}
+
+local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
+local notation "RT" => (bwv RTb)
+
+/-- **The six message arguments of the SC Retype**: `[5, 7, 0, 0, 1000, 1]`. -/
+theorem sc_args6 (U : UtUw uw) :
+    msg.syscall_arg bst SU RT (bwv IPb) 0#u64 = ok 5#u64 ∧ msg.syscall_arg bst SU RT (bwv IPb) 1#u64 = ok 7#u64 ∧
+    msg.syscall_arg bst SU RT (bwv IPb) 2#u64 = ok 0#u64 ∧ msg.syscall_arg bst SU RT (bwv IPb) 3#u64 = ok 0#u64 ∧
+    msg.syscall_arg bst SU RT (bwv IPb) 4#u64 = ok 1000#u64 ∧ msg.syscall_arg bst SU RT (bwv IPb) 5#u64 = ok 1#u64 := by
+  have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
+      msg.syscall_arg bst SU RT (bwv IPb) i = ok (witRtW (WitMsg.retypeN 5#u64 7#u64) (256 + 8 * k.val)) := fun i k hi e hk => by
+    unfold msg.syscall_arg
+    have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
+    rw [n, if_pos (by scalar_tac), e, bind_ok, regW2 (c0 := WitMsg.retypeN 5#u64 7#u64) k hk]
+  have ne : (bwv IPb) ≠ 0#u64 := fun e => by
+    have := congrArg UScalar.val e
+    rw [vIP] at this
+    simp at this
+  have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [arg 0#u64 2#u64 (by simp) (by simp [msg.msg_register, layout.reg.X2]) (by simp)]
+    simp [witRtW, WitMsg.retypeN]
+  · rw [arg 1#u64 3#u64 (by simp) (by simp [msg.msg_register, layout.reg.X3]) (by simp)]
+    simp [witRtW, WitMsg.retypeN]
+  · rw [arg 2#u64 4#u64 (by simp) (by simp [msg.msg_register, layout.reg.X4]) (by simp)]
+    simp [witRtW, WitMsg.retypeN]
+  · rw [arg 3#u64 5#u64 (by simp) (by simp [msg.msg_register, layout.reg.X5]) (by simp)]
+    simp [witRtW, WitMsg.retypeN]
+  · have v : (bwv (IPb + 40)).val = IPb + 40 := bwv_val (by omega)
+    unfold msg.syscall_arg
+    rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
+    simp only [lift, bind_ok]
+    rw [show core.num.U64.wrapping_add 4#u64 1#u64 = 5#u64 from rfl,
+      bufGet (c0 := WitMsg.retypeN 5#u64 7#u64) (k := 5#u64) (b := bwv (IPb + 40)) (by simp) (by rw [v]; simp), U.off _ v]
+  · have v : (bwv (IPb + 48)).val = IPb + 48 := bwv_val (by omega)
+    unfold msg.syscall_arg
+    rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
+    simp only [lift, bind_ok]
+    rw [show core.num.U64.wrapping_add 5#u64 1#u64 = 6#u64 from rfl,
+      bufGet (c0 := WitMsg.retypeN 5#u64 7#u64) (k := 6#u64) (b := bwv (IPb + 48)) (by simp) (by rw [v]; simp), U.win _ v]
+
+/-- **`retype_dest` on a root CNode cap, at explicit parameters**: with depth `0`, the root slot holding `CNode dest radix _ _`, offset `off` inside the node, a window `1 ≤ win ≤ 256` that fits, the call returns `Ok dest`. -/
+theorem retype_dest_okCn {S : Type _} {st : machine.Store S} {s : S} {x : obj.Slot} {idx off win dest radix g b : U64}
+    (hc : obj.Slot.cap st x s = ok (.CNode dest radix g b)) (hr : radix.val < 64)
+    (h1 : off.val < 2 ^ radix.val) (h2 : 1 ≤ win.val) (h3 : win.val ≤ 256) (h4 : off.val + win.val ≤ 2 ^ radix.val) :
+    untyped.retype_dest st s x idx 0#u64 off win = ok (core.result.Result.Ok dest) := by
+  obtain ⟨ns, hns, hv⟩ := Fl4ProofsA64.P1.spec_exists_u (Fl4ProofsA64.P1.shl1_val hr)
+  have hn : ns.val ≤ 2 ^ 63 := by rw [hv]; exact Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hs1 : (core.num.U64.wrapping_sub ns 1#u64).val = ns.val - 1 := by
+    have : 1 ≤ ns.val := by rw [hv]; exact Nat.one_le_two_pow
+    simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
+  have hso : (core.num.U64.wrapping_sub ns off).val = ns.val - off.val := by
+    simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
+  have hL : untyped.RETYPE_FAN_OUT_LIMIT.val = 256 := by unfold untyped.RETYPE_FAN_OUT_LIMIT; rfl
+  have key : (do
+      let node_size ← (1#u64 <<< (radix &&& 63#u64) : Result U64)
+      if off > core.num.U64.wrapping_sub node_size 1#u64 then
+        error.range U64 0#u64 (core.num.U64.wrapping_sub node_size 1#u64)
+      else
+        if win < 1#u64 then error.range U64 1#u64 untyped.RETYPE_FAN_OUT_LIMIT
+        else
+          if win > untyped.RETYPE_FAN_OUT_LIMIT then error.range U64 1#u64 untyped.RETYPE_FAN_OUT_LIMIT
+          else
+            if win > core.num.U64.wrapping_sub node_size off then
+              error.range U64 1#u64 (core.num.U64.wrapping_sub node_size off)
+            else ok (core.result.Result.Ok dest) : Result (core.result.Result U64 error.Exc)) =
+      ok (core.result.Result.Ok dest) := by
+    rw [hns, bind_ok]
+    rw [if_neg (by intro h; have : (core.num.U64.wrapping_sub ns 1#u64).val < off.val := h; omega),
+      if_neg (by intro h; have : win.val < (1#u64).val := h; simp at this; omega),
+      if_neg (by intro h; have : untyped.RETYPE_FAN_OUT_LIMIT.val < win.val := h; omega),
+      if_neg (by intro h; have : (core.num.U64.wrapping_sub ns off).val < win.val := h; omega)]
+  unfold untyped.retype_dest
+  rw [if_pos rfl, hc]
+  simp only [bind_ok, untyped.cnode_of, lift]
+  exact key
+
+/-- **The destination: root CNode slot `2` is the root CNode cap, so `retype_dest` returns the root CNode.** -/
+theorem sc_dest : untyped.retype_dest bst SU (bwv (RRb + 64)) 0#u64 0#u64 1000#u64 1#u64 =
+    ok (core.result.Result.Ok (bwv RRb)) := by
+  have v2 : (bwv (RRb + 64)).val = RRb + 64 := bwv_val (by omega)
+  have hcn : obj.Slot.cap bst (bwv (RRb + 64)) SU = ok (.CNode (bwv RRb) 13#u64 51#u64 0#u64) := by
+    refine (capA_eq _ _).trans (congrArg ok ?_)
+    rw [capS2_rs (c0 := WitMsg.retypeN 5#u64 7#u64) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (i := 2) (by norm_num)
+      (by rw [v2])]
+    rfl
+  exact retype_dest_okCn hcn (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+end
+
+end Fl4ProofsA64.P3.Wit
