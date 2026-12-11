@@ -59,7 +59,7 @@ local instance : GWr st st (fun _ => True) :=
   { ks_base := rfl, cur_cpu := rfl, frame_masks := rfl, write := fun _ _ _ => rfl }
 
 /-- **`activate_thread` of a running, not yielding current thread is the identity** (the step of `finish.act`; premises: its `STATE` is `TS_RUNNING` and its yield word `0`; no chain). -/
-theorem sched.activate_thread.id_running {A : Type} {ar : machine.Arch A} {s : S} (a : A)
+theorem sched.activate_thread.id_running {A : Type _} {ar : machine.Arch A} {s : S} (a : A)
     (yv : L.mem s (yieldA (L.curW s)) = 0#u64) (sv : L.mem s (stA (L.curW s)) = sched.TS_RUNNING) :
     sched.activate_thread st ar s a = ok (s, a) := by
   have yt : obj.Tcb.yield_to st (L.curW s) s = ok 0#u64 := by

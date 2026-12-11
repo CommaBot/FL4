@@ -56,7 +56,9 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
         (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y ∧
       RunCtx0 bst g3.H.tcbs (mainP7 sl y5).t (mainP7 sl y5).sc (mainP7 sl y5).cp y ∧ MainEnd (mainP7 sl y5).t y ∧
       (∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8)) ∧
-      bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT := by
+      bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT ∧
+      WritesIn bst z y (Step7W (mainP7 sl y5).r (mainP7 sl y5).t (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z) ∧
+      Step7Vals (mainP7 sl y5).sc (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z y := by
   obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, a6', hsys, hSPz⟩ :=
     main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl
   obtain ⟨M7, hr7, hrsc7, hcn7, hsc7, hcrg, hcg, hcd, hA7, hrr⟩ := main_seam67_of exit5 M6 W qw zst zinq zcons fΩ fT fN

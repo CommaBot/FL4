@@ -7,6 +7,8 @@ P3 (aarch64, W36 slot 5): **`main_run_7`: the seven-step main line** (`main_run_
 `MainRun7Post` = `MainRun6Post … ∧` the run and exit state `y` of step 7, `RunCtx0` and `MainEnd` of the new thread, the `syscall` equation that pins `y`
 from `z`, and the root thread at `y` (`Running`, queued, alone in the priority-255 ready queue). The proof is `main_run_67_of` on the step-5 exit facts of
 `MainRun6Post`; its step-6 exit is `z` (`syscall` is a function).
+How to read it: seven steps under the run relation, each taken from the initial clock (every step's `syscall` equation starts from the same arch state `a`; the clock is tied across steps by `ClockStill`).
+Values particular to this instance: `n0 = Wit2.ar1_plat.ipa`, `mcp = 255`, `KLv = fun _ => 1`.
 Premises: those of `main_run_6`: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S]. New file only.
 -/
 
@@ -23,7 +25,7 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
 local notation "RT" => (bwv RTb)
 local notation "TT" => (bwv (UTb + 4096))
 
-/-- **The post-condition of `main_run_7`** (module docstring). -/
+/-- **The post-condition of `main_run_7`** (module docstring); it also bounds the words step 7 writes from `z` to `y` (`Step7W`). -/
 def MainRun7Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64)
     (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS) (a' a1 a2 : WA) (y2 : BS) (a4 : WA)
     (g3 : S1aG BS) (y3 : BS) (a5 : WA) (q3 : BS) (H3 : Heap) (a6 a7 : WA) (y4 y5 z y : BS) : Prop :=
@@ -34,11 +36,14 @@ def MainRun7Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
     Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y ∧
   RunCtx0 bst g3.H.tcbs (mainP7 sl y5).t (mainP7 sl y5).sc (mainP7 sl y5).cp y ∧ MainEnd (mainP7 sl y5).t y ∧
   (∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8)) ∧
-  bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT
+  bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT ∧
+  WritesIn bst z y (Step7W (mainP7 sl y5).r (mainP7 sl y5).t (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z) ∧
+  Step7Vals (mainP7 sl y5).sc (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z y
 
 variable {r mt sl : U64} {uw : U64 → U64}
 
-/-- **The seven-step main line** (module docstring). -/
+/-- **The seven-step main line**: seven steps under the run relation, each taken from the initial clock; `n0 = Wit2.ar1_plat.ipa`, `mcp = 255`,
+`KLv = fun _ => 1` (module docstring). -/
 theorem main_run_7 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (a : WA)
