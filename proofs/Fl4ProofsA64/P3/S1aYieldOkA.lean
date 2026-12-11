@@ -171,7 +171,8 @@ theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s 
     (hdt : bL.mem x (wa (bL.ksb x) layout.ks.DOMAIN_TIME) ≠ 0#u64)
     (hdtY : ¬ YChgW bst x osc hi ti (wa (bL.ksb x) layout.ks.DOMAIN_TIME)) (htI : bL.idleW x ≠ t) :
     syscall.syscall bst AR1 s a fl4_abi.syscall.SysYield false ⦃ _ s' _ =>
-      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
+      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ∧
+        WritesIn bst x s' (YieldW bst x Q osc hi ti t) ⦄ := by
   have ctxx : RunCtx bst T r osc cn ib x := hx ▸ ctx.wrFip _
   have hcx : bL.curW x = r := ctxx.cur
   obtain ⟨a1, hn⟩ := clk
@@ -208,10 +209,11 @@ theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s 
   have key : (Std.bind (do let (s1, a1') ← syscall.dispatch_syscall bst AR1 x a1 fl4_abi.syscall.SysYield
                            syscall.finish bst AR1 s1 a1')
       fun p => (ok (false, p.1, p.2) : Result (Bool × BS × WA))) ⦃ _ s' _ =>
-      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
+      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ∧
+        WritesIn bst x s' (YieldW bst x Q osc hi ti t) ⦄ := by
     refine WP.spec_bind sv ?_
-    rintro ⟨s', a'⟩ hx
-    refine (WP.spec_ok _).2 ⟨hx, ?_⟩
+    rintro ⟨s', a'⟩ ⟨hW, hx⟩
+    refine (WP.spec_ok _).2 ⟨hx, ?_, hW⟩
     obtain ⟨hcur, -, -, -, -, -, -, -, -, -, -, -, -, hid, -⟩ := hx
     rw [hcur, hid]
     exact fun e => htI e.symm
