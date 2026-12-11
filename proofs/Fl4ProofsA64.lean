@@ -3764,6 +3764,8 @@ import Fl4ProofsA64.P3.S1aMainRunBase
 import Fl4ProofsA64.P3.S1aMainRunBlk
 import Fl4ProofsA64.P3.S1aMainSeg4
 import Fl4ProofsA64.P3.S1aMainSeg45
+import Fl4ProofsA64.P3.S1aMainSeam56
+import Fl4ProofsA64.P3.S1aMainSeg6
 import Fl4ProofsA64.P3.S1aMainOfW
 import Fl4ProofsA64.P3.S1aMainRun3
 import Fl4ProofsA64.P3.S1aMainOldUsr

@@ -104,7 +104,10 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
       ∃ y4 : BS, WritesIn bst y y4 (fun b => UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
           SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∧
         WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
-          CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b) := by
+          CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b) ∧
+        nxA bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART) (mainSlot p.cn 2#u64) = p.r ∧
+        nxA bst (insSl bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART)
+          (slotIdx p.t layout.tcb.SLOT_CTABLE) (mainSlot p.cn 2#u64) w0 w1) (mainSlot p.cn 3#u64) = wa p.r 32#u64 := by
   have hUP := U.page
   have hbo := U.off
   have hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
@@ -564,6 +567,6 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
   · rw [keepS]; exact q4
   · rw [← en]; exact p5
   · exact w4
-  · rw [ex]; exact w5
+  · rw [ex]; exact ⟨w5, nx0, nx1⟩
 
 end Fl4ProofsA64.P3
