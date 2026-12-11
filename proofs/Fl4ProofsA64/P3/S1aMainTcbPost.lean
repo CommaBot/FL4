@@ -64,8 +64,8 @@ theorem rcFoot_val' {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st 
 end
 
 /-- **C1: the Retype's footprint avoids the words the run reads** (module docstring). -/
-theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c sc cn t nx) :
-    ∀ b, RFw' bst H (bL.wr s (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn) nx t 12#u64 (djA cn 1001#u64) 1 b →
+theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} {cf : Tcb3Cfg} (G : TcbGeom s H c sc cn t nx) :
+    ∀ b, RFw' bst H (bL.wr s (stA c) sched.TS_RESTART) (WKA 1#u64) (tcbSrc cn cf) nx t 12#u64 (djA cn cf.d) 1 b →
       ¬ RcFoot bst c s b ∧ b ≠ maxA sc ∧ b ≠ bL.nodeA s layout.node.CONSUMED := by
   intro b hR
   have hc := G.tc
@@ -74,24 +74,32 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
   have tta : t.val % 4096 = 0 := by simpa using G.tt.align
   have cnF := G.cnFit
   have scF := G.scFit
-  have m53 : (core.num.U64.wrapping_mul 53#u64 32#u64).val = 1696 := by
-    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
-  have vs : (tcbSrc cn).val = cn.val + 1696 := by
-    unfold tcbSrc; rw [waV (by rw [m53]; omega), m53]
-  have vs8 : (wa (tcbSrc cn) 8#u64).val = cn.val + 1704 := by
+  have hk8 := cf.klt
+  have hd8 := cf.dlt
+  have mk : (core.num.U64.wrapping_mul cf.k 32#u64).val = 32 * cf.k.val := by
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have vs : (tcbSrc cn cf).val = cn.val + 32 * cf.k.val := by
+    unfold tcbSrc; rw [waV (by rw [mk]; omega), mk]
+  have vs8 : (wa (tcbSrc cn cf) 8#u64).val = cn.val + 32 * cf.k.val + 8 := by
     rw [waV (by rw [vs]; simp; omega), vs]; simp
-  have vs24 : (wa (tcbSrc cn) 24#u64).val = cn.val + 1720 := by
+  have vs24 : (wa (tcbSrc cn cf) 24#u64).val = cn.val + 32 * cf.k.val + 24 := by
     rw [waV (by rw [vs]; simp; omega), vs]; simp
-  have hd0 : djA cn 1001#u64 0 = slotIdx cn 1001#u64 := by
-    unfold djA; congr 1
-  have vd : (slotIdx cn 1001#u64).val = cn.val + 32032 := by
-    rw [slotIdx_valG (by simp; omega)]; simp
-  have vd8 : (wa (slotIdx cn 1001#u64) 8#u64).val = cn.val + 32040 := by
-    rw [waV (by simp; omega), vd]; simp
-  have vd16 : (wa (slotIdx cn 1001#u64) 16#u64).val = cn.val + 32048 := by
-    rw [waV (by simp; omega), vd]; simp
-  have vd24 : (wa (slotIdx cn 1001#u64) 24#u64).val = cn.val + 32056 := by
-    rw [waV (by simp; omega), vd]; simp
+  have e0 : wa cf.d ⟨BitVec.ofNat 64 0⟩ = cf.d := by
+    apply UScalar.eq_of_val_eq
+    rw [wa_valP]
+    have : (⟨BitVec.ofNat 64 0⟩ : U64).val = 0 := by simp
+    rw [this, Nat.add_zero]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hd0 : djA cn cf.d 0 = slotIdx cn cf.d := by
+    unfold djA; rw [e0]
+  have vd : (slotIdx cn cf.d).val = cn.val + 32 * cf.d.val := by
+    rw [slotIdx_valG (by omega)]
+  have vd8 : (wa (slotIdx cn cf.d) 8#u64).val = cn.val + 32 * cf.d.val + 8 := by
+    rw [waV (by rw [vd]; simp; omega), vd]; simp
+  have vd16 : (wa (slotIdx cn cf.d) 16#u64).val = cn.val + 32 * cf.d.val + 16 := by
+    rw [waV (by rw [vd]; simp; omega), vd]; simp
+  have vd24 : (wa (slotIdx cn cf.d) 24#u64).val = cn.val + 32 * cf.d.val + 24 := by
+    rw [waV (by rw [vd]; simp; omega), vd]; simp
   have vmax : (maxA sc).val = sc.val + 72 := by
     unfold maxA; rw [waV (by simp [layout.sc.REFILL_MAX]; omega)]; simp [layout.sc.REFILL_MAX]
   have cons_lt : (layout.node.CONSUMED).val < 4288 := by simp [layout.node.CONSUMED]
@@ -166,15 +174,15 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} (G : TcbGeom s H c
     omega
 
 /-- **C2: the new thread's words and the two slots pass the tail `q → y`** (module docstring). -/
-theorem tcb_post_y {H : Heap} {c sc cn t nx UT nfi : U64} {s q y : BS}
+theorem tcb_post_y {H : Heap} {c sc cn t nx UT nfi : U64} {cf : Tcb3Cfg} {s q y : BS}
     (Gm : TcbGeom (rcPre s c) H c sc cn t nx)
     (win : WinT bst q t 12#u64 1) (zero : TcbInit0 bst q t)
-    (src : capA bst q (tcbSrc cn) = .Untyped UT 20#u64 (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false)
-    (cap : capA bst q (tcbDst cn) = .Thread t)
+    (src : capA bst q (tcbSrc cn cf) = .Untyped UT cf.sb (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false)
+    (cap : capA bst q (tcbDst cn cf) = .Thread t)
     (tail : WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b)) :
     WinT bst y t 12#u64 1 ∧ TcbInit0 bst y t ∧
-    capA bst y (tcbSrc cn) = .Untyped UT 20#u64 (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false ∧
-    capA bst y (tcbDst cn) = .Thread t := by
+    capA bst y (tcbSrc cn cf) = .Untyped UT cf.sb (core.num.U64.wrapping_sub (core.num.U64.wrapping_add t 4096#u64) UT) false ∧
+    capA bst y (tcbDst cn cf) = .Thread t := by
   have hc := Gm.tc
   have hcf := hc.fits
   have hca' : c.val % 4096 = 0 := by simpa using hc.align
@@ -207,14 +215,16 @@ theorem tcb_post_y {H : Heap} {c sc cn t nx UT nfi : U64} {s q y : BS}
     unfold capA
     rw [keep x (by unfold Aligned; omega) (Or.inr ⟨by omega, by omega⟩),
       keep (wa x 8#u64) (by unfold Aligned; omega) (Or.inr ⟨by omega, by omega⟩)]
-  have m53 : (core.num.U64.wrapping_mul 53#u64 32#u64).val = 1696 := by
-    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
-  have m1001 : (core.num.U64.wrapping_mul 1001#u64 32#u64).val = 32032 := by
-    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
-  have vs : (tcbSrc cn).val = cn.val + 1696 := by
-    unfold tcbSrc; rw [waV (by rw [m53]; omega), m53]
-  have vd : (tcbDst cn).val = cn.val + 32032 := by
-    unfold tcbDst; rw [waV (by rw [m1001]; omega), m1001]
+  have hk8 := cf.klt
+  have hd8 := cf.dlt
+  have mk : (core.num.U64.wrapping_mul cf.k 32#u64).val = 32 * cf.k.val := by
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have md : (core.num.U64.wrapping_mul cf.d 32#u64).val = 32 * cf.d.val := by
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have vs : (tcbSrc cn cf).val = cn.val + 32 * cf.k.val := by
+    unfold tcbSrc; rw [waV (by rw [mk]; omega), mk]
+  have vd : (tcbDst cn cf).val = cn.val + 32 * cf.d.val := by
+    unfold tcbDst; rw [waV (by rw [md]; omega), md]
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro w aw h1 h2
     have h2' : w.val < t.val + 4096 := by simpa using h2

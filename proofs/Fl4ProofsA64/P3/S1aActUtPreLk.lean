@@ -43,31 +43,36 @@ theorem lookup_extra_caps_congr {S : Type _} {st : machine.Store S} (s : S) (c b
     (h : i.extra_caps = j.extra_caps) : ipc.lookup_extra_caps st s c buf i = ipc.lookup_extra_caps st s c buf j := by
   unfold ipc.lookup_extra_caps; rw [h]
 
-/-- **The entry reads of the Retype of a Thread** (module docstring). -/
-theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} (R : RunCtx bst T c sc cn ib s)
-    (M : TcbMsg s c cn ib UT nfi) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) :
-    obj.Tcb.reg bst c s layout.reg.CAP = ok 53#u64 ∧
-    cspace.lookup_slot bst s c 53#u64 =
-      ok (.Ok { slot := wa cn (core.num.U64.wrapping_mul 53#u64 32#u64), bits_left := 0#u64 }) ∧
-    obj.Slot.cap bst (wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)) s = ok (.Untyped UT 20#u64 nfi false) ∧
+/-- **The entry reads of the Retype of a Thread** (module docstring; the slot indices are the step's parameters `cf`). -/
+theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s)
+    (M : TcbMsg s c cn ib UT nfi cf) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) :
+    obj.Tcb.reg bst c s layout.reg.CAP = ok cf.k ∧
+    cspace.lookup_slot bst s c cf.k = ok (.Ok { slot := tcbSrc cn cf, bits_left := 0#u64 }) ∧
+    obj.Slot.cap bst (tcbSrc cn cf) s = ok (.Untyped UT cf.sb nfi false) ∧
     msg.msg_info bst s c = ok { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } ∧
     msg.lookup_ipc_buffer bst s false c = ok ib ∧
     ipc.lookup_extra_caps bst s c ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } =
-      ok (.Ok (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)))) := by
-  have m53 : (core.num.U64.wrapping_mul 53#u64 32#u64).val = 1696 := by
-    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
-  have m2 : (core.num.U64.wrapping_mul 2#u64 32#u64).val = 64 := by
-    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
-  have h53 : (wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)).val = cn.val + 32 * (53#u64 : U64).val := by
-    rw [core.num.U64.wrapping_add_val_eq, m53]; simp [U64.size_def, U64.numBits]; omega
-  have h2 : (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)).val = cn.val + 32 * (2#u64 : U64).val := by
-    rw [core.num.U64.wrapping_add_val_eq, m2]; simp [U64.size_def, U64.numBits]; omega
+      ok (.Ok (rcExtra (tcbExt cn cf))) := by
+  have mk : (core.num.U64.wrapping_mul cf.k 32#u64).val = 32 * cf.k.val := by
+    have := cf.klt
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have mx : (core.num.U64.wrapping_mul cf.x 32#u64).val = 32 * cf.x.val := by
+    have := cf.xlt
+    rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have hk : (tcbSrc cn cf).val = cn.val + 32 * cf.k.val := by
+    have := cf.klt
+    unfold tcbSrc
+    rw [core.num.U64.wrapping_add_val_eq, mk]; simp [U64.size_def, U64.numBits]; omega
+  have hx : (tcbExt cn cf).val = cn.val + 32 * cf.x.val := by
+    have := cf.xlt
+    unfold tcbExt
+    rw [core.num.U64.wrapping_add_val_eq, mx]; simp [U64.size_def, U64.numBits]; omega
   have ne : ib ≠ 0#u64 := M.ibne
-  refine ⟨?_, rc_lookupSlot R.cnode hcn (by simp) h53, ?_, rc_msgInfoRetype M.info, rc_ipcBuffer R, ?_⟩
+  refine ⟨?_, rc_lookupSlot R.cnode hcn cf.klt hk, ?_, rc_msgInfoRetype M.info, rc_ipcBuffer R, ?_⟩
   · rw [tcb_reg_eqA]; exact congrArg ok M.cptr
   · rw [capA_eq]; exact congrArg ok M.capUT
   · rw [lookup_extra_caps_congr (st := bst) s c ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } rfl]
-    exact rc_extraCaps R ne hcn (k := 2#u64) (by simp) h2 M.w122
+    exact rc_extraCaps R ne hcn cf.xlt hx M.w122
 end
 
 end Fl4ProofsA64.P3.Wit
