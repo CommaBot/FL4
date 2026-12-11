@@ -151,6 +151,8 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   rsc0 : p.rsc ≠ 0#u64
   cnAl : p.cn.val % 8 = 0
   cn0 : 0 < p.cn.val
+  /-- the kernel-state block base is word-aligned (`ksb` is unchanged along the line; `DOMAIN_TIME`, `CUR_DOMAIN` are `ksb + 16`, `ksb + 8`) -/
+  ksbAl : (bL.ksb y).val % 8 = 0
   /-- the root TCB's address and its `+32` are canonical for `sxF` (boot facts; step 5 reads them) -/
   hsx0 : sxF p.r = p.r
   hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64
