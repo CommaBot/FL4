@@ -99,6 +99,10 @@ structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
   -- the root SC
   rscMax : bL.mem y (maxA p.rsc) = p.mx
   rscMax0 : p.mx ≠ 0#u64
+  /-- the root SC is the `2^7`-byte boot SC with `MIN_REFILLS = 2` slots: its whole refill ring (`rsc + 96 .. rsc + 128`) lies in the `128`-byte region of `MainDisj` -/
+  rscMx2 : p.mx = 2#u64
+  rscHi2 : p.hi.val < 2
+  rscTi2 : p.ti.val < 2
   rscHead : bL.mem y (headA p.rsc) = p.hi
   rscTail : bL.mem y (tailA p.rsc) = p.ti
   rscPeriod : bL.mem y (periodA p.rsc) = 0#u64
