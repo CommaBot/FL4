@@ -105,7 +105,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
           SLU EP 20#u64 0#u64 false witExtra H' OS1 Ac' s1r q lo hi aligned nt us dest off win) ∧
       syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       UserRegs bst g'.H.tcbs y u ∧ bL.mem u (regWA RT layout.reg.CAP) = 1000#u64 ∧ FreshEp bst SL EP u ∧
-      ∀ a2 : WA, ∃ (res : Bool) (s' : BS) (a'' : WA),
+      (∀ a2 : WA, ∃ (res : Bool) (s' : BS) (a'' : WA),
         syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false = ok (res, s', a'') ∧
         S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
           (utG r mt sl uw Re bits Pp) (witSu r wNow mt sl uw) g' s' ∧
@@ -127,7 +127,8 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
               syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) ∧
               syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
                 (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
-              bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X ∧ Fin2Ch X) := by
+              bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X ∧ Fin2Ch X)) ∧
+      Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨a', y, u, esys, user, curu, capU, -, freshU, stU, after2⟩ := ut_retype_then_send O OU U hsl hr a ha
   obtain ⟨a1e, a2e, af, X, y2, hb, dsp, hfin, esys2, cury2, -, -, -, look2, -, kyy, -⟩ := ut_exit_closed O OU U hsl hr a ha
   have same := Prod.mk.inj (Prod.mk.inj (ok_inj_ff (esys.symm.trans esys2))).2
@@ -136,7 +137,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   -- the first step, with its hook in hand
   obtain ⟨a1, hbud, hpre⟩ := ut_hpre O hsl hr a ha
   obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ⟨frame, -, ad, hrun⟩, hRet⟩ := ut_hRet O OU U hsl hr a1 true
-  obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, D0, hPp⟩ := ut_chainKU_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst (witSu r wNow mt sl uw) :=
     (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
   have ni0 : bL.idleW (witSu r wNow mt sl uw) ≠ bL.curW (witSu r wNow mt sl uw) :=
@@ -245,7 +246,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   rw [hslot] at Er
   refine ⟨Pp, _, OS1, q, aligned, nt, us, win, { utG r mt sl uw Re bits Pp with
       H := _, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win },
-    y, u, a', a1, ad, absent, ep, rfl, frame, two, hbud, hrun, ⟨_, _, _, _, _, _, _, Er⟩, esys, userH, capU, freshU, fun a2 => ?_⟩
+    y, u, a', a1, ad, absent, ep, rfl, frame, two, hbud, hrun, ⟨_, _, _, _, _, _, _, Er⟩, esys, userH, capU, freshU, fun a2 => ?_, hPp⟩
   obtain ⟨t, a3, eut, flf, curT, creg', arm, bfalse, btrue⟩ := after2 a2
   have pre : ∀ Q : BS → WA → Prop, Q t a3 →
       obj.Tcb.reg bst (bL.curW u) u layout.reg.NEXT_IP ⦃ next =>

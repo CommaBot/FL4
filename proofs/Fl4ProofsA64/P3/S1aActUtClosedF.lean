@@ -179,7 +179,7 @@ theorem ut_retype_closedF (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw :
         (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
         (utTyK r mt sl uw Re bits) q := by
   obtain ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, hUb, Pp,
-    chain⟩ := ut_rtEnd O OU U hsl hr Re bits n a
+    chain, -⟩ := ut_rtEnd O OU U hsl hr Re bits n a
   obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, cap1000, -, -⟩ := ut_retype_closed O OU U hsl hr Re bits n a
   obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
   have heap := ut_rtEnd_heap O OU U hsl hr a run E two

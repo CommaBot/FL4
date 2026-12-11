@@ -36,10 +36,10 @@ theorem ut_retype_place (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
       ∃ Pp Ub' Hr' Ac' : Set U64, Ub' ⊆ w1Ub ∧
         S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
           (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-          (utTyK r mt sl uw Re bits) q := by
+          (utTyK r mt sl uw Re bits) q ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨q, a', -, -, -, -, -, -, hdec, -, -, null1000, ⟨badge, x, y, z, w, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr Re bits n a
-  obtain ⟨Pp, Ub', hUb, g⟩ := ut_growChainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n a 1#u64 6#u64
+  obtain ⟨Pp, Ub', hUb, g, hPp⟩ := ut_growChainK_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n a 1#u64 6#u64
     (bwv IPb)
   rw [hdec, WP.spec_ok] at g
   obtain ⟨H', OS', g⟩ := g
@@ -62,7 +62,7 @@ theorem ut_retype_place (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
   obtain ⟨_, _, _, D0⟩ := ut_chainK (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hsp : SlotPlaced HK (w1OS KB IB 1) := D0.ch.col.«case».slot
   exact ⟨q, a', H', _, hdec, ep, rt.slotTy_en (Or.inl two) fresh rfl hsp D'.ch.sys,
-    rt.sysPlace_ep two fresh rfl hsp D'.ch.sys, Pp, _, Hr', Ac', hUb, D'⟩
+    rt.sysPlace_ep two fresh rfl hsp D'.ch.sys, Pp, _, Hr', Ac', hUb, D', hPp⟩
 
 end
 
