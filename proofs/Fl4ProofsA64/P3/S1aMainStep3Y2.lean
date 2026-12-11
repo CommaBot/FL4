@@ -209,9 +209,9 @@ theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       rw [ev, kbv]; omega
     have e2 : bL.mem (w1S KB IB 1 r wNow mt sl uw) z = bL.mem (bootS KB IB 1 r wNow mt) z := by
       refine BS.of_m_congr _ (fun _ => ?_)
-      exact w1M_ksOld lay1 (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega) (by omega) (by omega)
+      exact w1M_ksOld lay1 (o := 43232 + 32 * j.val) (by omega) (ev.trans (Nat.add_assoc _ _ _)) (by omega) (by omega) (by omega)
     rw [e1, e2, bootS_mem lay1.w0]
-    exact bootM_irqZ lay1.w0 (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega)
+    exact bootM_irqZ lay1.w0 (o := 43232 + 32 * j.val) (by omega) (by omega) (ev.trans (Nat.add_assoc _ _ _))
 
 end
 
