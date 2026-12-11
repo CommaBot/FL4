@@ -3,6 +3,7 @@ import Fl4ProofsA64.P1.S1aSchedYieldEnt
 import Fl4ProofsA64.P1.S1aSchedYieldVal
 import Fl4ProofsA64.P3.A64BudgetWordsA
 import Fl4ProofsA64.P3.S1aRunStab
+import Fl4ProofsA64.P3.S1aBudArch
 import Fl4ProofsA64.P3.S1aRunMsg
 import Fl4ProofsA64.P3.S1aCfgDec
 
@@ -97,8 +98,8 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
     (hthi : bL.rhead x tsc = thi) (hringΩ : headA tsc ∈ Ω ∧ rtA tsc thi ∈ Ω ∧ raA tsc thi ∈ Ω)
     (hrdy : (bL.mem x (rtA tsc thi)).val ≤ (bL.curTime x).val)
     -- the minimum budget (an arch constant) fits what is left of the caller's head and the new SchedContext's head
-    (hmin : ∀ (a1 : WA) (m : U64), sporadic.min_budget AR1 a1 = ok m →
-      m.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ∧ m.val ≤ (bL.mem x (raA tsc thi)).val)
+    (hmin : BudArchOK a x (fun m =>
+      m.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ∧ m.val ≤ (bL.mem x (raA tsc thi)).val))
     -- the core
     (hdt : bL.mem x (wa (bL.ksb x) layout.ks.DOMAIN_TIME) ≠ 0#u64) :
     syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false ⦃ b y _ => b = false ∧ RunCtx bst T r rsc cn ib y ∧
@@ -115,7 +116,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
   have hN := h.nodes _ h.cur
   obtain ⟨a1, hn⟩ := clk
   obtain ⟨mb, hmb, -⟩ := specEx (Wit2.ar1_minBudget a1)
-  obtain ⟨hmbc, hsuf⟩ := hmin a1 mb hmb
+  obtain ⟨hmbc, hsuf⟩ := hmin a1 hn mb hmb
   -- the prefix, in the value lemma's form
   have e528 : Endp.regA r layout.reg.FAULT_IP = wa r 528#u64 :=
     rc_regWA_eq hta (by simp [layout.reg.FAULT_IP]) (by simp [layout.reg.FAULT_IP])

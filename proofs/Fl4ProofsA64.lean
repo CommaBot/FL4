@@ -3670,6 +3670,7 @@ import Fl4ProofsA64.P1.S1aSchedRestartRv
 import Fl4ProofsA64.P1.S1aSchedWrRegsNoRes
 import Fl4ProofsA64.P1.S1aSchedRestartAct
 import Fl4ProofsA64.P3.S1aRunMsgGen
+import Fl4ProofsA64.P1.S1aTcbSendSkel
 import Fl4ProofsA64.P1.S1aSspVal
 import Fl4ProofsA64.P3.S1aCfgSts
 import Fl4ProofsA64.P3.S1aCfgDec
@@ -3681,6 +3682,10 @@ import Fl4ProofsA64.P3.S1aCfgStep
 import Fl4ProofsA64.P3.S1aRunUser
 import Fl4ProofsA64.P3.S1aRunHw
 import Fl4ProofsA64.P3.S1aRunWr
+import Fl4ProofsA64.P1.S1aCfgTDisp
+import Fl4ProofsA64.P3.S1aCfgTOkA
+import Fl4ProofsA64.P3.S1aBudArch
+import Fl4ProofsA64.P3.S1aTcbPost
 import Fl4ProofsA64.P3.S1aSspOkA
 import Fl4ProofsA64.P3.S1aActCfgPre
 import Fl4ProofsA64.P3.S1aCfgPreMsg
@@ -3698,3 +3703,4 @@ import Fl4ProofsA64.P1.S1aActEntTcb
 import Fl4ProofsA64.P1.S1aActEntTcbCaiAct
 import Fl4ProofsA64.P1.S1aActEntTcbCfgAct
 import Fl4ProofsA64.P1.S1aActEntTcbCfg
+import Fl4ProofsA64.P1.S1aCfgTVal

@@ -1,4 +1,4 @@
-import Fl4ProofsA64.P1.S1aEntryW22S5TmoOk
+import Fl4ProofsA64.P1.S1aTcbSendSkel
 import Fl4ProofsA64.P1.S1aActFlagsSet
 import Fl4ProofsA64.P1.QueueBlock
 import Fl4ProofsA64.P1.QueueTcbInv
@@ -23,17 +23,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {A : Type _} {
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- **A read of an aligned word other than the written one** (`S : Type _`). -/
-theorem wr_off {s : S} {a v b : U64} (ha : Aligned a) (hb : Aligned b) (h : b ≠ a) :
-    L.mem (L.wr s a v) b = L.mem s b := L.mem_wr_ne ha hb (fun e => h (UScalar.eq_of_val_eq e).symm)
-
-/-- **The written word** (`S : Type _`). -/
-theorem wr_on {s : S} {a v : U64} (ha : Aligned a) : L.mem (L.wr s a v) a = v := by
-  rw [L.mem_wr _ _ _ _ ha ha, if_pos rfl]
-
-/-- The accessors read the state's words (the `spec`s of the accessors). -/
-theorem rd_state (s : S) (t : U64) : obj.Tcb.state st t s = ok (L.mem s (stA t)) :=
-  eq_of_spec_fd (obj.Tcb.state.spec (L := L) s t)
+/-- The accessors read the state's words (the `spec`s of the accessors; `rd_state` is in `S1aTcbSendSkel`). -/
 theorem rd_sc (s : S) (t : U64) : obj.Tcb.sc st t s = ok (L.mem s (scA t)) :=
   eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s t)
 theorem rd_aff (s : S) (t : U64) : obj.Tcb.affinity st t s = ok (L.mem s (affA t)) :=
@@ -277,13 +267,6 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 
 local notation "wa" => core.num.U64.wrapping_add
 
-local macro "lbl_neS" : tactic => `(tactic| exact lbl_ne_of_val (by
-  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
-    fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
-    fl4_abi.label.TCBSetSchedParams, fl4_abi.label.TCBSuspend, fl4_abi.label.TCBResume,
-    fl4_abi.label.TCBSetPACKeys, fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetEPTRoot,
-    core.num.U64.MAX, U64.rMax]))
-
 set_option maxHeartbeats 16000000 in
 /-- **`Send` of `TCBSetSchedParams(mcp, 255; auth, sc, Null)` to a stopped thread `t`, as values** (module docstring): `dispatch_syscall … SysSend = ok (X, a)`,
 `X = wr (wr (wr (wr (wr (wr s STATE_r RESTART) (MCP t) mcp) (PRIO t) 255) (SC t) sc) (TCB sc) t) STATE_r RUNNING`. -/
@@ -437,13 +420,6 @@ theorem syscall.dispatch_syscall.ssp {T : Set U64} {s : S} (a : A) {r t c sc n c
     iterate 11 rw [if_neg (by rw [hl]; lbl_neS)]
     rw [if_pos hl]
     exact dsp
-  have di : syscall.decode_invocation st ar s a 8#u64 2#u64 slot (.Thread t) true false false false buf ex =
-      ok (.Ok (), s5, a) := by
-    unfold syscall.decode_invocation
-    rw [ct, bind_ok]
-    simp only [Bool.false_eq_true, if_false]
-    exact dec
-  -- the running write
   have st5 : L.mem s5 (stA r) = sched.TS_RESTART := by
     have nZ : stA r ≠ Z := by rw [stA_eq]; exact (hRS 3328#u64 (by simp)).1
     have nC' : stA r ≠ C := by rw [stA_eq]; exact rt 3328#u64 3464#u64 (by simp) (by simp)
@@ -451,38 +427,17 @@ theorem syscall.dispatch_syscall.ssp {T : Set U64} {s : S} (a : A) {r t c sc n c
     have nM' : stA r ≠ M := by rw [stA_eq]; exact rS 3328#u64 (by simp)
     rw [wr_off haT aSr nZ, wr_off aC aSr nC', wr_off aP aSr nP', wr_off aM aSr nM']
     exact wr_on aSr
-  have rs6 : sched.set_thread_state st s5 r sched.TS_RUNNING = ok s6 := by
-    refine sched.set_thread_state.curRun (c := c) ?_ ?_ (Or.inl rfl) (wr_on aSr) scr hc0 ?_ ?_
-    · exact (node6 layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans hcur
-    · exact (node6 layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).trans hact
-    · change L.mem s6 _ ≠ 0#u64
-      rw [o6 _ hca (by rw [stA_eq]; exact (hCR 3328#u64 (by simp)).symm) (hCT 3440#u64 (by simp)).symm
-        (hCT 3448#u64 (by simp)).symm (hCT 3464#u64 (by simp)).symm hCS.symm]; exact hrm
-    · change L.mem s6 (inqA r) &&& _ = _
-      rw [o6 (inqA r) aQ (by rw [inqA_eq]; exact fr6 3592#u64 (by simp) (by simp)) (rS 3592#u64 (by simp))
-        (rP 3592#u64 (by simp)) (rC 3592#u64 (by simp)) (hRS 3592#u64 (by simp)).1]; exact hq
-  have hi : syscall.handle_invocation st ar s a false true false false cptr = ok (.Ok (), s6, a) := by
-    have n4 : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
-    have state : obj.Tcb.state st r s5 = ok sched.TS_RESTART := by rw [rd_state, st5]
-    unfold syscall.handle_invocation
-    rw [ct, bind_ok, hmi, bind_ok, hlk, bind_ok]
-    try simp only
-    rw [hc, bind_ok, hbuf, bind_ok, hex, bind_ok]
-    try simp only
-    rw [n4, if_neg (by scalar_tac), bind_ok]
-    try simp only
-    rw [di, bind_ok]
-    simp [state, rs6]
-  have creg : obj.Tcb.reg st r s layout.reg.REPLY = ok (L.mem s (wa (wa r layout.tcb.REGS)
-      (core.num.U64.wrapping_mul layout.reg.REPLY 8#u64))) := by
-    unfold obj.Tcb.reg; simp only [lift, bind_ok, L.read_eq]
-  unfold syscall.dispatch_syscall
-  rw [ct, bind_ok, hcap, bind_ok, creg, bind_ok, if_pos rfl, hi, bind_ok]
-  have ai : syscall.after_invocation st ar s6 a (core.result.Result.Ok ()) = ok (true, s6, a) := by
-    unfold syscall.after_invocation; rfl
-  show (do let (_, s2, a2) ← syscall.after_invocation st ar s6 a (core.result.Result.Ok ()); ok (s2, a2)) = ok (s6, a)
-  rw [ai, bind_ok]
-  first | done | rfl
+  have hl4 : ¬ (2#u64 : U64) > msg.N_MSG_REGISTERS := by simp [msg.N_MSG_REGISTERS]
+  refine syscall.dispatch_syscall.tcbSend (c := c) (lbl := 8#u64) (len := 2#u64) (xc := 3#u64) a hcur hcap hmi hl4 hlk hc hbuf hex dec
+    st5 ?_ ?_ scr hc0 ?_ ?_ aSr
+  · exact (node6 layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans hcur
+  · exact (node6 layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).trans hact
+  · change L.mem s6 _ ≠ 0#u64
+    rw [o6 _ hca (by rw [stA_eq]; exact (hCR 3328#u64 (by simp)).symm) (hCT 3440#u64 (by simp)).symm
+      (hCT 3448#u64 (by simp)).symm (hCT 3464#u64 (by simp)).symm hCS.symm]; exact hrm
+  · change L.mem s6 (inqA r) &&& _ = _
+    rw [o6 (inqA r) aQ (by rw [inqA_eq]; exact fr6 3592#u64 (by simp) (by simp)) (rS 3592#u64 (by simp))
+      (rP 3592#u64 (by simp)) (rC 3592#u64 (by simp)) (hRS 3592#u64 (by simp)).1]; exact hq
 
 end d
 
