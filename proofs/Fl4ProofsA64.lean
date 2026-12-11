@@ -3712,3 +3712,4 @@ import Fl4ProofsA64.P3.S1aMainWit
 import Fl4ProofsA64.P3.S1aMainExtra
 import Fl4ProofsA64.P3.S1aMainStep5
 import Fl4ProofsA64.P3.S1aMainCfg
+import Fl4ProofsA64.P3.S1aMainStep4
