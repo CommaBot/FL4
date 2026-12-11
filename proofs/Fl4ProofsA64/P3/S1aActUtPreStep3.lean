@@ -65,6 +65,7 @@ def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K :
     KTab AR1 Kt KLv → CurScRun (rcPre s c) c sc →
     TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) →
     extra = rcExtra (tcbExt cn cf) → slot = tcbSrc cn cf →
+    bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 →
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
