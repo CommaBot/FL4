@@ -195,7 +195,7 @@ theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Na
   have RG : RunCtx bst (insert t g.H.tcbs) c sc cn ib y :=
     Rg'.grow (Set.subset_insert _ _) np
   have hsub : (insert t g.H.tcbs) = H'.tcbs := htcbs.symm
-  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', rfl⟩
+  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', rfl⟩ -- audit:anon-ok ∃/∧, no structure
   · show RunCtx bst H'.tcbs c sc cn ib y
     rw [← hsub]; exact RG
   · have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV hook (cptr := cf.k) ⟨rfl, rfl⟩ rfl
