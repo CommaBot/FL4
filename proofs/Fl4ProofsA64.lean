@@ -3708,3 +3708,9 @@ import Fl4ProofsA64.P3.S1aRunUser2
 import Fl4ProofsA64.P3.S1aMainKeep
 import Fl4ProofsA64.P1.S1aBlkScq
 import Fl4ProofsA64.P3.S1aMainPin
+import Fl4ProofsA64.P3.S1aMainDisj
+import Fl4ProofsA64.P3.S1aCfgTDisj
+import Fl4ProofsA64.P3.S1aMainWit
+import Fl4ProofsA64.P3.S1aMainExtra
+import Fl4ProofsA64.P3.S1aMainStep5
+import Fl4ProofsA64.P3.S1aMainCfg
