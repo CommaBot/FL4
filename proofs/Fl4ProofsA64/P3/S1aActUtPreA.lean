@@ -6,7 +6,7 @@ import Fl4ProofsA64.P3.S1aRunPre
 P3 (aarch64, Wave 36 slot 3, block A2a of slot 1's main-line step 3): **the entry facts at the state after the entry prefix** (`tcb_pre`).
 
 From the entry state `s` (`S1aEntryState`, `RunCtx`) with the message words, the arch clock and the budget words at `rcPre s c` (the state after the prefix's `FAULT_IP` write; `update_timestamp` is the identity):
-there is the arch state `a1` the budget returns, the per-run prefix premise `S1aPre` (its arm: the decode state is `rcPre s c`, the invoked cptr is `53`), and at `rcPre s c` the chain (over a word-aligned user set), `SysPlace`, the decode's `DecPre` for the source Untyped and the extra cap,
+there is the arch state `a1` the budget returns, the per-run prefix premise `S1aPre` (its arm: the decode state is `rcPre s c`, the invoked cptr is `cf.k`), and at `rcPre s c` the chain (over a word-aligned user set), `SysPlace`, the decode's `DecPre` for the source Untyped and the extra cap,
 `A64FrameMasks`, `PoolNamed` (from the chain's `poolCaps`, `poolNamed_ofCaps`), `UserOK`, `CurRun` and [J] `RunVcpuInv`.
 The prefix's facts come from `syscall.prefix.addRv` / `addKeep`, read at the concrete state (`S1aPre.extract`).
 
@@ -56,21 +56,21 @@ theorem S1aPre.extract {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib : U64} (R 
 
 /-- **A2a: the entry facts at `rcPre s c`** (module docstring). -/
 theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K : capability.Cap → Prop} {g : S1aG BS}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : BS} {a : WA} {c sc cn ib UT nfi hi amt : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : BS} {a : WA} {c sc cn ib UT nfi hi amt : U64} {cf : Tcb3Cfg}
     (E : S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
     (R : RunCtx bst g.H.tcbs c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
-    (M : TcbMsg (rcPre s c) c cn ib UT nfi) (clk : ClockStill (st := bst) AR1 a (rcPre s c))
+    (M : TcbMsg (rcPre s c) c cn ib UT nfi cf) (clk : ClockStill (st := bst) AR1 a (rcPre s c))
     (hhd : bL.rhead (rcPre s c) sc = hi) (ha : bL.mem (rcPre s c) (raA sc hi) = amt)
     (hbud : BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val)) :
     ∃ (a1 : WA) (Ac1 Ub1 : Set U64),
       syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
-      S1aPre bst AR1 s a (fun s2 a2 => S1aCapArm bst (fun s' cptr => s' = rcPre s c ∧ cptr = 53#u64) s2 a2 ∧ a2 = a1) ∧
+      S1aPre bst AR1 s a (fun s2 a2 => S1aCapArm bst (fun s' cptr => s' = rcPre s c ∧ cptr = cf.k) s2 a2 ∧ a2 = a1) ∧
       S1aChainD bst AR1 g.H g.Cs g.OS g.Vc g.Uq Ub1 g.Pt g.Pp g.Tb g.Hr g.Te Kt g.Lv Re g.bits KLv n ia ie Ac1 K g.Ty (rcPre s c) ∧
       (∀ b ∈ Ub1, Aligned b) ∧
       SysPlace bst g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS (rcPre s c) extra slot ∧
       DecPre bst g.H.tcbs g.Cs g.H.omega g.H g.H.frame g.H.replies g.H.scs g.H.ntfns g.H.scBits g.U Ac1 (rcPre s c)
-        (.Untyped UT 20#u64 nfi false) (rcExtra (core.num.U64.wrapping_add cn (core.num.U64.wrapping_mul 2#u64 32#u64))) ∧
+        (.Untyped UT cf.sb nfi false) (rcExtra (tcbExt cn cf)) ∧
       A64FrameMasks bst (rcPre s c) ∧ PoolNamed bst g.OS (rcPre s c) ∧ UserOK bst g.H.tcbs g.Cs g.H.omega g.H g.U (rcPre s c) ∧
       CurRun bst (rcPre s c) ∧ RunVcpuInv bst g.H.tcbs (rcPre s c) := by
   obtain ⟨⟨Ac, Ub, D0⟩, Pz, hU, hC, ni, rv⟩ := E
@@ -89,7 +89,7 @@ theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
   have pre : ∀ Q : BS → WA → Prop, Q (rcPre s c) a1 → S1aPre bst AR1 s a Q := fun Q hQ =>
     rc_prefix (n := bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CUR_TIME)) (h := hi) (amt := amt) (mb := mb) R hnow
       (by rw [← en]; rfl) hhd ha hmb (by rw [← en]; exact hw.1) (by rw [← en]; exact hw.2) Q hQ
-  have arm : S1aPre bst AR1 s a (fun s2 a2 => S1aCapArm bst (fun s' cptr => s' = rcPre s c ∧ cptr = 53#u64) s2 a2 ∧ a2 = a1) :=
+  have arm : S1aPre bst AR1 s a (fun s2 a2 => S1aCapArm bst (fun s' cptr => s' = rcPre s c ∧ cptr = cf.k) s2 a2 ∧ a2 = a1) :=
     pre _ ⟨fun cptr h => by
       rw [R1.cur, tcb_reg_eqA, M.cptr] at h
       exact ⟨rfl, (ok_inj_ff h).symm⟩, rfl⟩
@@ -108,11 +108,11 @@ theorem tcb_pre {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
   have nvm : bL.mem s (stA (bL.curW s)) ≠ sched.TS_RUNNING_VM := by
     rw [R.cur, R.run]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
   have full := SnDecMinX.toFull D2 Pz2 hU2 (SnDecMinX'.toMinX D2 Pz2 (SnDecMinX'.ofL (G := fun _ _ => True)
-    (X := fun _ _ _ => True) (cptr := 53#u64) C2 (keep.ni ni) (keep.nvm nvm) rv2 (fun _ _ _ _ _ _ _ _ _ _ => ⟨trivial, trivial⟩)))
+    (X := fun _ _ _ => True) (cptr := cf.k) C2 (keep.ni ni) (keep.nvm nvm) rv2 (fun _ _ _ _ _ _ _ _ _ _ => ⟨trivial, trivial⟩)))
   obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := tcb_lookups R1 M hcn
-  obtain ⟨-, Dp, -, -⟩ := full { slot := wa cn (core.num.U64.wrapping_mul 53#u64 32#u64), bits_left := 0#u64 }
-    (.Untyped UT 20#u64 nfi false) ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 }
-    (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)))
+  obtain ⟨-, Dp, -, -⟩ := full { slot := tcbSrc cn cf, bits_left := 0#u64 }
+    (.Untyped UT cf.sb nfi false) ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 }
+    (rcExtra (tcbExt cn cf))
     (by rw [R1.cur]; exact e_slot) e_cap (by rw [R1.cur]; exact e_info) (by rw [R1.cur]; exact e_buf) (by rw [R1.cur]; exact e_ex)
   exact ⟨a1, Ac, Ub1, hb, arm, D2, fun b h => (hsub h).2, Pz2, Dp, rfl, poolNamed_ofCaps D2.ch.r2.poolCaps, hU2, C2, rv2⟩
 
