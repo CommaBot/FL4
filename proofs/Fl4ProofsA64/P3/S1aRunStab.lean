@@ -147,10 +147,11 @@ theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 �
   refine { toRunCtx0 := R0, ibv := ?_, ibcap := ?_ }
   · obtain ⟨iv, h1, h2⟩ := R.ibv
     have h3512 : L.mem s' (wa c 3512#u64) = L.mem s (wa c 3512#u64) :=
-      kp _ (by unfold RcFoot; simp) (by unfold Aligned; rw [tw_val c5 (by simp)]; simp; omega)
+      kp _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))) (by unfold Aligned; rw [tw_val c5 (by simp)]; simp; omega)
     exact ⟨iv, h3512.trans h1, h2⟩
   · unfold capA
-    rw [kp _ (by unfold RcFoot; simp) (by unfold Aligned; omega), kp _ (by unfold RcFoot; simp) (by unfold Aligned; omega)]
+    rw [kp _ (Or.inr (Or.inr (Or.inl rfl))) (by unfold Aligned; omega),
+      kp _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (by unfold Aligned; omega)]
     exact R.ibcap
 
 /-- **A word of the `RunCtx0` footprint is a TCB word of `c` at a small or high offset, or lies outside every TCB of `T`.** -/
