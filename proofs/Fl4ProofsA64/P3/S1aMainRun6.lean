@@ -45,7 +45,7 @@ def MainRun6Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
   MainRun5Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 ∧
   ClockStill (st := bst) AR1 a y5 ∧
   SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS y5 (rcExtra (tcbExt (bwv RRb) mainCf)) SL53 ∧
-  bL.cpu y5 = 0#u64 ∧
+  bL.cpu y5 = 0#u64 ∧ ClockStill (st := bst) AR1 a z ∧ bL.cpu z = 0#u64 ∧
   (let p := (mainBootP TT sl).withV ((mainBootP TT sl).v56 y5);
   S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
     (utG r mt sl uw Re bits Pp) (witSuN 5#u64 7#u64 r wNow mt sl uw) g3 z ∧
@@ -95,8 +95,20 @@ theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hc5 : bL.cpu y5 = 0#u64 := w5.2.1.trans hc3
   have hcpu : (bL.cpu y5).val < 128 := by rw [hc5]; norm_num
   obtain ⟨z, h6⟩ := main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl
+  have h6c := h6
+  obtain ⟨_g1, _g2, _g3, _g4, _g5, _g6, _g7, _g8, _g9, _g10, _g11, _g12, hN, hW, _a', _hs, _hSPz⟩ := h6c
+  have hcz : bL.cpu z = 0#u64 := hW.2.1.trans hc5
+  have hkz := hW.1
+  have eC : bL.curTime z = bL.curTime y5 := by
+    show bL.mem z (bL.nodeA z layout.node.CUR_TIME) = bL.mem y5 (bL.nodeA y5 layout.node.CUR_TIME)
+    have a1 : bL.nodeA z layout.node.CUR_TIME = bL.nodeAt y5 (bL.cpu y5) layout.node.CUR_TIME := by
+      unfold LawfulStore.nodeA; rw [(hcz.trans hc5.symm), nodeAt_of_ksb hkz]
+    have a2 : bL.nodeA y5 layout.node.CUR_TIME = bL.nodeAt y5 (bL.cpu y5) layout.node.CUR_TIME := rfl
+    rw [a1, a2]
+    exact hN _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]) (by unfold W6NOff; simp [layout.node.CUR_TIME])
+  have hclkz : ClockStill (st := bst) AR1 a z := ClockStill.of_curTime hclk eC
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
-    z, M, hclk, hSP, hc5, h6⟩
+    z, M, hclk, hSP, hc5, hclkz, hcz, h6⟩
 
 end
 
