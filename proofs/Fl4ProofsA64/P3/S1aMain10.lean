@@ -49,6 +49,7 @@ structure Main10 (H : Heap) (p : MainP) (e : U64) (y : BS) : Prop where
   /-- the kernel-state block, the core, the heap's TCBs, the layout -/
   ksb : bL.ksb y = KB
   cpu0 : bL.cpu y = 0#u64
+  rIn : p.r ∈ H.tcbs
   tIn : p.t ∈ H.tcbs
   tcbs : ∀ u ∈ H.tcbs, u = p.idl ∨ u = p.r ∨ u = p.t
   dRsc : MainDisj bst y p.r p.t p.rsc p.cn
