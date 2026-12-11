@@ -173,8 +173,13 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     bL.mem y (ND layout.node.CUR_SC) = bwv SCb ∧
     (∀ K : U64, K.val < 128 → K.val % 8 = 0 → bL.mem y (wa (bwv SCb) K) = rscW wNow sl K.val) ∧
     bL.mem y (wa RT 3592#u64) = 0#u64 ∧ bL.mem y (ND layout.node.REPROGRAM) = 0#u64 ∧
-    bL.mem y (ND layout.node.IDLE_THREAD) = bwv (IB : U64).val := by
-  obtain ⟨a1, a2, a'', X, y', -, -, hfin, esys', -, -, -, -, -, -, -, ⟨-, -, -, -, -, q, ad, hdec, wX, curX, actX, stX,
+    bL.mem y (ND layout.node.IDLE_THREAD) = bwv (IB : U64).val ∧
+    ∃ (a1 : WA) (q : BS) (ad : WA),
+      syscall.budget_ok bst AR1 SU a = ok (true, SU, a1) ∧
+      untyped.decode bst AR1 SU a1 1#u64 6#u64 (bwv (RRb + 32 * 53)) (.Untyped (bwv UTb) 20#u64 0#u64 false)
+        (bwv IPb) witExtra = ok (core.result.Result.Ok (), q, ad) ∧
+      WritesIn bst q y (fun b => b = stA RT ∨ SchedResW SU b) := by
+  obtain ⟨a1, a2, a'', X, y', hbud, -, hfin, esys', -, -, -, -, -, -, -, ⟨-, -, -, -, -, q, ad, hdec, wX, curX, actX, stX,
     yX, scX, inqX⟩, -, -, -, -, -, idleX, -⟩ := ut_exitSc O OU U hsl hr a ha
   have e := ok_inj_ff (esys'.symm.trans esys)
   simp only [Prod.mk.injEq, true_and] at e
@@ -316,7 +321,15 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     unfold LawfulStore.idleW at h
     rw [nX] at h
     exact h
-  exact ⟨W.1.trans kX, W.2.1.trans cX, timeY, consY, cscY, scY, inqY, reprY, idleY⟩
+  have nS : ∀ o : U64, bL.nodeA SU o = ND o := fun o => rfl
+  have sw : ∀ b, SchedResW X b → SchedResW SU b := fun b h => by
+    unfold SchedResW at h ⊢
+    simp only [nA] at h
+    simp only [nS]
+    exact h
+  have wq : ∀ b, (b = stA RT ∨ SchedResW X b) → (b = stA RT ∨ SchedResW SU b) := fun b h => h.imp id (sw b)
+  exact ⟨W.1.trans kX, W.2.1.trans cX, timeY, consY, cscY, scY, inqY, reprY, idleY, a1, q, ad, hbud, hdec,
+    (wX.trans W).mono fun b h => wq b h⟩
 
 
 end

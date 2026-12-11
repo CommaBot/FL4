@@ -9,7 +9,7 @@ P3 (aarch64, Wave 36 slot 5 for slot 1): **the decode of the Retype of a Thread 
 At the state `P = rcPre s c` (the `RunCtx` state after the entry prefix) with the message and target facts `TcbMsg P c cn ib UT nfi` / `TcbTgt P cn UT nfi t`: the decode of `UntypedRetype` (length `6`, buffer `ib`, source slot `cn + 32·53` holding `Untyped UT 20 nfi false`, first extra cap the root CNode slot `cn + 32·2`)
 returns `Ok`, ending in the retype's state `q`: `set_thread_state P c TS_RESTART = ok s2` and `untyped.retype … s2 … slot53 false t 1 0 cn 1001 1 false = ok (Ok (), q, a')`. Built on `untyped.decode.okNR` (`S1aActUtPreOk`): the six arguments are `X2..X5 = 1, 0, 0, 0` and buffer words `5, 6 = 1001, 1`,
 `retype_size 1 0 = 12`, `retype_dest` from `retype_dest_okCn` (`S1aActUtScFacts`: radix 13, offset 1001, window 1), `ensure_empty_slots` of the one slot `1001` (`TcbTgt.dest`), `ensure_no_children = Err` (`TcbTgt.child`), the free-space shifts (`sb = 20`), `align_up` (`TcbTgt.align`).
-Premises: hypotheses only (`hfi : nfi ≤ 2^20`, the Untyped's free index; `hroom : UT + nfi + 4096 ≤ 2^64`, so that `align_up (UT + nfi) 12` does not wrap: both hold of a valid Untyped at a kernel-window address). No [S]/[J]/[W]. New file only.
+Premises: hypotheses only (`TcbTgt.lo` and `fits` give `nfi + 4096 ≤ 2^20`, so the free-space shifts do not wrap). No [S]/[J]/[W]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -85,8 +85,7 @@ end
 /-- **The decode of the Retype of a Thread succeeds** (module docstring). -/
 theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {T : Set U64} {s : BS} (a : A)
     {c sc cn ib UT nfi t : U64} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
-    (M : TcbMsg (rcPre s c) c cn ib UT nfi) (G : TcbTgt (rcPre s c) cn UT nfi t)
-    (hfi : nfi.val ≤ 2 ^ 20) (hroom : UT.val + nfi.val + 4096 ≤ 2 ^ 64) :
+    (M : TcbMsg (rcPre s c) c cn ib UT nfi) (G : TcbTgt (rcPre s c) cn UT nfi t) :
     ∃ (s2 q : BS) (a' : A), sched.set_thread_state bst (rcPre s c) c sched.TS_RESTART = ok s2 ∧
       untyped.retype bst ar s2 a (tcbSrc cn) false t 1#u64 0#u64 cn 1001#u64 1#u64 false = ok (core.result.Result.Ok (), q, a') ∧
       untyped.decode bst ar (rcPre s c) a fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn) (.Untyped UT 20#u64 nfi false) ib
@@ -141,7 +140,8 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     cases rn with
     | Ok v => exact absurd hrn (G.child v)
     | Err e => exact ⟨e, hrn⟩
-  -- the free-space shifts
+  -- the free-space shifts (`G.lo` and `G.fits`: `nfi + 4096 ≤ 2^20`)
+  have hfi : nfi.val + 4096 ≤ 2 ^ 20 := by have := G.lo; have := G.fits; omega
   obtain ⟨i2, e2, hi2⟩ := spec_exists_u (shl1_val (x := 20#u64) (by simp))
   have hi2' : i2.val = 2 ^ 20 := by rw [hi2]; rfl
   have hs3 : (core.num.U64.wrapping_sub i2 nfi).val = 2 ^ 20 - nfi.val := by
@@ -155,20 +155,6 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
     show (core.num.U64.wrapping_sub i2 nfi).val / 2 ^ 12 = _
     rw [hs3]
-  -- t is at or above `UT + nfi`, hence the window fits
-  have hy : (wa UT nfi).val = UT.val + nfi.val := by
-    rw [core.num.U64.wrapping_add_val_eq]; simp [U64.size_def, U64.numBits]; omega
-  have ht := G.align
-  rw [align_up_eqA _ _ (by simp)] at ht
-  have htv : t.val = ((wa UT nfi).val + 2 ^ 12 - 1) / 2 ^ 12 * 2 ^ 12 := by
-    have := congrArg UScalar.val (okinj ht)
-    rw [← this]
-    show (Fl4SpecA64.alignUp (wa UT nfi).bv 12).toNat = _
-    unfold Fl4SpecA64.alignUp
-    rw [alignUpA_toNat _ 12 (by norm_num) (by show (wa UT nfi).val + 2 ^ 12 ≤ 2 ^ 64; omega)]
-    rfl
-  have hge : UT.val + nfi.val ≤ t.val := by rw [htv, hy]; omega
-  have hfits := G.fits
   have hwin : (1#u64 : U64).val ≤ (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12) : U64).val := by
     rw [hi4]; simp; omega
   obtain ⟨s2, q, a', hst, hrt, hdec⟩ := untyped.decode.okNR (st := bst) hA (s := rcPre s c)
