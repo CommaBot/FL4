@@ -61,7 +61,9 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
       (∀ u F : U64, g.H u = some .tcb → u ≠ c → (224 ≤ F.val ∨ F.val % 32 = 0 ∨ F.val % 32 = 8) → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
         bL.mem y (wa u F) = bL.mem (rcPre s c) (wa u F)) ∧
       -- the source Untyped
-      (∃ nfi' : U64, nfi'.val = t.val + 16 - UT.val ∧ capA bst y (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) := by
+      (∃ nfi' : U64, nfi'.val = t.val + 16 - UT.val ∧ capA bst y (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) ∧
+      -- the heap off the new object
+      (∀ x, x ≠ t → g'.H x = g.H x) := by
   have two : (2#u64 : U64).val = 2 := rfl
   have R1 : RunCtx bst g.H.tcbs c sc cn ib (rcPre s c) := R.wrFip _
   have hwk : ¬ WKA 2#u64 := by unfold WKA; rw [two]; omega
@@ -329,7 +331,7 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
     · exact Or.inr (Or.inr (Or.inl e))
     · exact Or.inr (Or.inl e)
     · exact Or.inr (Or.inr (Or.inr e)))
-  refine ⟨_, y, a', step, esys, Rg, wr, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, nfi', hnfi, srcY⟩ -- audit:anon-ok ∃/∧, no structure
+  refine ⟨_, y, a', step, esys, Rg, wr, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, ⟨nfi', hnfi, srcY⟩, same⟩ -- audit:anon-ok ∃/∧, no structure
   · rw [ehead]
     exact zeroY t alt (by unfold InObj; rw [bits]; omega)
   · refine zeroY _ (by unfold Aligned; rw [ets]; omega) (by unfold InObj; rw [bits, ets]; omega)
