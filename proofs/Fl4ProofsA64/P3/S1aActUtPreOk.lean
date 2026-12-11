@@ -130,7 +130,7 @@ theorem untyped.decode.okR0 (hA : P0.ArchTotal ar) {s : S} {extra : Aeneas.Std.A
   have hS : P0.StoreTotal st := L.total
   obtain ⟨⟨r, q, a'⟩, hrt, hr⟩ := spec_exists_u (untyped.retype.ok_nr (st := st) hA s2 a slot al nt us dest off win false)
   subst hr
-  refine ⟨q, a', hrt, ?_⟩
+  refine ⟨q, a', hrt, ?_⟩  -- audit:anon-ok existential tuple (q, a', run, goal), not a record
   unfold untyped.decode
   subst hlbl
   rw [if_neg (by simp)]
