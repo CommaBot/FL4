@@ -191,6 +191,11 @@ theorem syscall.dispatch_syscall.invFail (hA : P0.ArchTotal ar) {s : S} (a : A) 
     try dsimp only
     try simp only [bind_tc_ok, bind_ok]
     try dsimp only
+    show (do
+        let (_, s2, a2) ← (ok (true, s1, a1) : Result (Bool × S × A))
+        ok (s2, a2)) ⦃ s3 _ => KD Ub s s3 ∧ RunVcpuInv st H.tcbs s3 ∧ SchedAct st s3 ⦄
+    simp only [bind_tc_ok, bind_ok]
+    try dsimp only
     exact (WP.spec_ok _).2 ⟨h1, h3, h2⟩
   rcases hnum with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
   · simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall]
