@@ -49,7 +49,9 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y ∧
       S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y ∧
       RunCtx0 bst g1.H.tcbs p.t p.sc p.cp y ∧ MainEnd p.t y ∧
-      ∃ (b : Bool) (a' : WA), syscall.syscall bst AR1 (usrS4 p.r z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a') := by
+      (∃ (b : Bool) (a' : WA), syscall.syscall bst AR1 (usrS4 p.r z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a')) ∧
+      -- the root thread: still `Running`, queued, alone in the ready queue of priority 255
+      bL.mem y (stA p.r) = sched.TS_RUNNING ∧ bL.mem y (inqA p.r) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) p.r := by
   have hIdle : bL.idleW z ≠ p.t := by rw [m.idleW]; exact m.idlNe
   obtain ⟨Q, Rq, sq⟩ := sqi_of_exit exit
   obtain ⟨Ac, blk⟩ := exit_blk exit
@@ -307,7 +309,51 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have ni : bL.idleW z ≠ bL.curW z := by rw [R.cur]; exact R.nidle
   have fin := run_next_user (bl := []) (rl := []) (c := p.r) (sc := p.rsc) (cn := p.cn) (ib := ib) prev exit ni R hSP U.page
     (fun q hq => absurd hq List.not_mem_nil) (fun q hq => absurd hq List.not_mem_nil) U.os step
-  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, b, a', hsys⟩
+  -- the root thread at `y`: queued by `YieldExit`, its state word outside the write set
+  have curx : bL.curW x = p.r :=
+    (nd layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans R.cur
+  obtain ⟨-, -, -, einv, -, -, -, -, -, einqr, -, -, -, -, -, ecp, -⟩ := ex
+  rw [curx] at einqr
+  have stv : (stA p.r).val = p.r.val + 3328 := vStA R.taddr
+  have hT : TcbPlaced g1.H.tcbs := hqx.tcbs
+  have hNx' : NodePlaced bst g1.H.tcbs x (bL.cpu x) := hqx.nodes _ hqx.cur
+  have nW : ¬ YieldW bst x Q p.rsc p.hi p.ti p.t (stA p.r) := by
+    have e : stA p.r = wa p.r 3328#u64 := stA_eq _
+    have h1 : ¬ RB bst x Q p.rsc p.hi p.ti (stA p.r) := by
+      rw [e]
+      refine rb_tcb hqx hqx.omega ?_ ?_ ?_ R.inT (by simp) (by simp) (by simp) (fun _ => by simp)
+      · have h := eaR layout.sc.CONSUMED _ rfl (by simp [layout.sc.CONSUMED]) (by simp [layout.sc.CONSUMED])
+        exact inR _ h.1 h.2.1 h.2.2
+      · exact inR _ (by have := raH.1; omega) (by omega) (by have := raH.2; omega)
+      · exact inR _ (by have := raT.1; omega) (by omega) (by have := raT.2; omega)
+    have n := qfoot_field (L := bL) (s := x) (W := [p.t, p.r]) (c := bL.cpu x) (P := ChooseSwitchOff) (t := p.t) (y := p.r)
+      (K := 3328#u64) hT (fun w hw => by simp at hw; rcases hw with rfl | rfl; exacts [m.tIn, R.inT]) hNx' hNx' m.tIn R.inT
+      (by simp) (by simp) (by simp) (fun _ => by simp)
+    have h2 : ¬ ChooseSwitchW bst x (bL.curW x) p.t (stA p.r) := by
+      rw [curx, e]
+      rintro (h | h | h)
+      · exact n (Or.inl h)
+      · exact n (Or.inr (Or.inr (Or.inl h)))
+      · exact n (Or.inr (Or.inl h))
+    have h3 : stA p.r ≠ wa p.t 512#u64 := fun h => by
+      have ev := congrArg UScalar.val h
+      rw [stv, waV (a := p.t) (b := 512#u64) (by simp; omega)] at ev
+      simp at ev
+      have := M.trne
+      omega
+    have h4 : stA p.r ≠ stA p.t := fun h => by
+      have ev := congrArg UScalar.val h
+      rw [stv, stA_eq, waV (a := p.t) (b := 3328#u64) (by simp; omega)] at ev
+      simp at ev
+      exact M.trne (by omega)
+    rintro ((h | h) | (h | h))
+    exacts [h1 h, h2 h, h3 h, h4 h]
+  have rrun : bL.mem y (stA p.r) = sched.TS_RUNNING := by
+    rw [hW.mem_eq (by unfold Aligned; omega) nW, stA_eq, xr _ (by simp) (by simp) (by simp), ← stA_eq]; exact R.run
+  have rq : Q255Words (st := bst) y (bL.cpu y) p.r := by
+    refine ReadyQueues.q255_words (einv.ready _ einv.cur) ?_
+    rw [ecp, Function.update_self, Function.update_self, curx]
+  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, ⟨b, a', hsys⟩, rrun, einqr, rq⟩
 
 /-- **`ClockStill` along the main line** (the leaf of the step 4 → 7 segment): the arch state `a` of every entry of the segment is the same one, and the clock it reads is the core's `CUR_TIME` word, which no step of the segment writes. -/
 theorem ClockStill.of_curTime {a : WA} {s s' : BS} (h : ClockStill (st := bst) AR1 a s) (e : bL.curTime s' = bL.curTime s) :

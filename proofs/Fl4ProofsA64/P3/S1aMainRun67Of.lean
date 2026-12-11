@@ -55,7 +55,8 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
       S1aExitState bst AR1 g3.H g3.Cs g3.OS g3.Vc g3.Uq g3.Pt g3.Pp g3.Tb g3.Hr g3.Te {bwv KTb} g3.U g3.Lv Re g3.bits
         (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y ∧
       RunCtx0 bst g3.H.tcbs (mainP7 sl y5).t (mainP7 sl y5).sc (mainP7 sl y5).cp y ∧ MainEnd (mainP7 sl y5).t y ∧
-      ∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8) := by
+      (∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8)) ∧
+      bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT := by
   obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, a6', hsys, hSPz⟩ :=
     main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl
   obtain ⟨M7, hr7, hrsc7, hcn7, hsc7, hcrg, hcg, hcd, hA7, hrr⟩ := main_seam67_of exit5 M6 W qw zst zinq zcons fΩ fT fN
@@ -64,9 +65,9 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
     rw [W.2.1, nodeAt_of_ksb W.1]
     exact fN layout.node.CUR_TIME (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
       (by simp [W6NOff, layout.node.CUR_TIME])
-  obtain ⟨y, run7, exit7, R0, hend, hy⟩ := main_run_7_of (mainP7 sl y5) P S hr7 hrsc7 hcn7 hsc7 hcrg hcg hcd hA7
+  obtain ⟨y, run7, exit7, R0, hend, hy, hroot⟩ := main_run_7_of (mainP7 sl y5) P S hr7 hrsc7 hcn7 hsc7 hcrg hcg hcd hA7
     run6 exit6 R6 M7 hrr a (hclk.of_curTime hct) hsl hSPz
-  exact ⟨z, y, ⟨a6', hsys⟩, run7, exit7, R0, hend, hy⟩
+  exact ⟨z, y, ⟨a6', hsys⟩, run7, exit7, R0, hend, hy, hroot⟩
 
 end
 
