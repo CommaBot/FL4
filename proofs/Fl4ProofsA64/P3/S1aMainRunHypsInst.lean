@@ -10,8 +10,8 @@ P3 (aarch64, W36 slot 1): **the premise group of the closed main-line combos is 
 * **`main_run_3_inst`** / **`main_run_5_inst`**: `main_run_3` / `main_run_5` applied at such parameters, under `O` and
   `OU` only.
 * **`main_run_7_inst`**: the end state of the seven-step main line, with its conjuncts written out: the new thread is current
-  and `Running`; the root thread is `Running`, queued and alone in the priority-255 ready queue. Under `O`, `OU` and
-  **[S] `hSP5`** (`SysPlace5`, not discharged yet).
+  and `Running`; the root thread is `Running`, queued and alone in the priority-255 ready queue. Under `O` and `OU`
+  only.
 
 `OpaqueWA` ([P]) and `OpaqueUtWA` ([W]) are premises about `opaque` constants: no Lean term proves or refutes them, and the
 model values (`P3/A64Wit2PlatA`, `opaque_kernelConfig_ex`, `fl4A64Virt := false`) only show that the constants' types have
@@ -68,7 +68,7 @@ theorem main_run_5_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
   exact ⟨r, mt, sl, uw, a, main_run_5 O OU U hsl hr _ _ a ha⟩
 
 /-- **The end of the seven-step main line** (module docstring). -/
-theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) (hSP5 : ∀ (r mt sl : U64) (uw : U64 → U64), SysPlace5 r mt sl uw) :
+theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (Pp : Set U64) (g3 : S1aG BS) (y : BS),
       S1aRunG bst AR1 {bwv KTb} (fun _ => 0) (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
         (utG r mt sl uw (fun _ => 0) (fun _ => 0) Pp) (witSuN 5#u64 7#u64 r wNow mt sl uw) g3 y ∧
@@ -79,7 +79,7 @@ theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) (hSP5 : ∀ (r mt sl : 
       Q255Words (st := bst) y (bL.cpu y) (bwv RTb) := by
   obtain ⟨r, mt, sl, uw, a, U, hsl, hr, ha⟩ := main_hyps_inst
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
-    z, y, M⟩ := main_run_7 O OU U hsl hr (hSP5 r mt sl uw) (fun _ => 0) (fun _ => 0) a ha
+    z, y, M⟩ := main_run_7 O OU U hsl hr (fun _ => 0) (fun _ => 0) a ha
   obtain ⟨-, run7, -, -, hend, -, hst, hinq, hq⟩ := M
   exact ⟨r, mt, sl, uw, Pp, g3, y, run7, hend.1, hend.2, hst, hinq, hq⟩
 
