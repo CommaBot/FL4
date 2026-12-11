@@ -23,13 +23,6 @@ theorem MainOld.rdy {H : Heap} {p : MainP} {y : BS} (o : MainOld H p y) (h : p.t
     (bL.mem y (rtA p.sc 0#u64)).val ≤ (bL.curTime y).val := by
   rw [o.scR0.1, o.curTime]; exact h
 
-/-- **Step-7 root-SC facts on `MainP`** (S2's `RRSc`): the root SC has two distinct refill slots, its head refill time
-is not after `now`, and the tail amount is `0`. -/
-def MainP.RrOk (p : MainP) : Prop := p.hi ≠ p.ti ∧ p.hT.val ≤ p.now.val ∧ p.tA = 0#u64
-
-theorem mainBootP_rrOk (t sl : U64) : (mainBootP t sl).RrOk :=
-  ⟨show (0#u64 : U64) ≠ 1#u64 by decide, le_refl _, rfl⟩
-
 namespace Wit
 
 noncomputable section
