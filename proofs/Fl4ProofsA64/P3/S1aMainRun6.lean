@@ -82,7 +82,7 @@ theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have M' := M
   obtain ⟨⟨P, post, -, -, -⟩, -, run5, exit5, R5, w5, M6, -⟩ := M'
   have S := post
-  obtain ⟨⟨_h1, _h2, hwr, _h3, _h4⟩, _h5, _h6, _h7⟩ := post
+  have hwr := post.1.2.2.1
   have R2 := runCtx_y2 P
   have hc2 : bL.cpu y2 = 0#u64 := P.2.2.2.1
   have wU : WritesIn bst y2 (rcPre (usrS4 RT y2 tcbBl tcbRl) RT) (UsrAW tcbBl tcbRl RT) :=
