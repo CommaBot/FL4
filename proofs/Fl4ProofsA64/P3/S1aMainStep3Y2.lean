@@ -46,7 +46,7 @@ theorem main_step3_y2_all (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     ∀ x ∈ w1OS KB IB 1, x ≠ SL1000 → x ≠ SL53 → capA bst y2 x = capA bst SU x := by
   obtain ⟨P1, -, hk2, -, -⟩ := P
   obtain ⟨-, -, -, -, absent, hker, -, -, hframe, -, -, -, -, -, -, e, -, -, hPl, hOS, hres, -, -, -, ⟨Ac, Ub, D, -⟩,
-    -, -, -, -, -, -, -, -, -, -, -, W1, W2⟩ := P1
+    -, -, -, -, -, -, -, -, -, -, -, W1, W2, -⟩ := P1
   -- the first entry is the one `ut_postSc` describes
   obtain ⟨a'', y, esys, R, -, -, -, -, -, -, other, -, -, ky, cy, -, hcap⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw)
     O OU U hsl hr a ha
@@ -188,7 +188,7 @@ theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       simp [bwv]
     exact (Heap.add_of_not (H := w1H KB IB 1) (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) h2).trans h1
   · have hr : (HK) (bwv RTb) = some .tcb := by
-      obtain ⟨-, -, -, -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
+      obtain ⟨-, -, -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
       exact R.inT
     exact Or.inr ⟨bwv RTb, i.val, inH _ hr, hi, by omega⟩
   · refine Or.inl ?_
@@ -198,10 +198,10 @@ theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     have kw := lay1.w0.kbw
     have n1 : z ≠ SL1000 := fun e => by
       rw [e, bwv_val (n := RRb + 32 * 1000) (by omega), kbv] at ev
-      revert ev; simp [RRb, KBn]; omega
+      omega
     have n2 : z ≠ SL53 := fun e => by
       rw [e, bwv_val (n := RRb + 32 * 53) (by omega), kbv] at ev
-      revert ev; simp [RRb, KBn]; omega
+      omega
     refine hnn ((hkeep z hz n1 n2).trans (capA_null_mem ?_))
     have e1 : bL.mem SU z = bL.mem (w1S KB IB 1 r wNow mt sl uw) z := by
       refine ks_keep (Or.inl ?_)
