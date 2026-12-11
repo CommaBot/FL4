@@ -25,6 +25,7 @@ variable {r mt sl : U64} {uw : U64 → U64}
 
 local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 local notation "RT" => (bwv RTb)
+local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 
 /-- **The six message arguments of the SC Retype**: `[5, 7, 0, 0, 1000, 1]`. -/
 theorem sc_args6 (U : UtUw uw) :
@@ -147,6 +148,48 @@ theorem sc_eal : untyped.align_up (core.num.U64.wrapping_add (bwv UTb) 0#u64) 7#
   rw [e7]
   simp only [bind_ok]
   rfl
+
+/-- **The SC Retype's decode, at explicit parameters: its end state `q`, the retype's word-level frame, and the source's new free index `128`.** The decode of the witness (`ut_exitSc`'s `hdec`: the same equation, so the same `q`) runs `untyped.retype … false UTb 5 7 RRb 1000 1 false` from `s2` (the restart); its frame is `RFw'` at the explicit values and the source slot `53` holds `Untyped UTb 20 nfi false` with `nfi = 128`.
+Premises (evaluations at the literal state `SU`, each a closed fact): `ere` (the destination slot `1000` is empty), `ern` (slot `53` has no CDT child), `hst` (the restart), `hc` (slot `53`'s cap at `s2`). -/
+theorem ut_scFacts (U : UtUw uw) (a1 : WA) {s2 : BS}
+    (ere : untyped.ensure_empty_slots bst SU (bwv RRb) 1000#u64 (core.num.U64.wrapping_add 1000#u64 1#u64) =
+      ok (core.result.Result.Ok ()))
+    (ern : cdt.ensure_no_children bst SU (bwv (RRb + 32 * 53)) = ok (core.result.Result.Ok ()))
+    (hst : sched.set_thread_state bst SU RT sched.TS_RESTART = ok s2)
+    (hc : obj.Slot.cap bst (bwv (RRb + 32 * 53)) s2 = ok (.Untyped (bwv UTb) 20#u64 0#u64 false)) :
+    ∃ (q : BS) (ad : WA),
+      untyped.decode bst AR1 SU a1 1#u64 6#u64 (bwv (RRb + 32 * 53)) (.Untyped (bwv UTb) 20#u64 0#u64 false)
+        (bwv IPb) witExtra = ok (core.result.Result.Ok (), q, ad) ∧
+      WritesIn bst s2 q (RFw' bst HK s2 (WKA 5#u64) (bwv (RRb + 32 * 53)) (nxA bst s2 (bwv (RRb + 32 * 53)))
+        (bwv UTb) (zA (5#u64).val 7#u64) (djA (bwv RRb) 1000#u64) (1#u64).val) ∧
+      ∃ nfi : U64, nfi.val = 128 ∧ capA bst q (bwv (RRb + 32 * 53)) = .Untyped (bwv UTb) 20#u64 nfi false := by
+  obtain ⟨_, _, _, D⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
+  have P := ut_sysPlaceK (mn := 5#u64) (mu := 7#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have Dp := ut_decPreK (mn := 5#u64) (mu := 7#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have source : obj.Slot.cap bst (bwv (RRb + 32 * 53)) SU = ok (.Untyped (bwv UTb) 20#u64 0#u64 false) :=
+    (capA_eq _ _).trans (congrArg ok wit_capU)
+  have e : sched.set_thread_state bst SU (bL.curW SU) sched.TS_RESTART = ok s2 := by rw [curW2]; exact hst
+  obtain ⟨a0, a1', a2, a3, a4, a5⟩ := sc_args6 (r := r) (mt := mt) (sl := sl) U
+  have args : UtArgs bst SU witExtra (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false true (bwv UTb) 5#u64 7#u64
+      (bwv RRb) 1000#u64 1#u64 :=
+    ⟨bwv (RRb + 64), by simp [witExtra], sc_hx0, 0#u64, 0#u64, 7#u64, sc_ers, by decide, sc_dest, ere,
+      ⟨fun _ => ⟨(), ern⟩, fun _ => rfl⟩, by simpa using sc_eal, ⟨_, _, sc_e2, by simpa using sc_e4, sc_hwin⟩, fun h => nomatch h⟩
+  have hnv : (5#u64 : U64) ≠ fl4_abi.consts.object.ArmVcpu := by
+    first | decide | (unfold fl4_abi.consts.object.ArmVcpu; decide)
+  have hns : (5#u64 : U64) ≠ fl4_abi.consts.object.ArmStage2VSpace := by
+    first | decide | (unfold fl4_abi.consts.object.ArmStage2VSpace; decide)
+  have hlbl : (1#u64 : U64) = fl4_abi.label.UntypedRetype := by
+    first | rfl | (unfold fl4_abi.label.UntypedRetype; rfl)
+  obtain ⟨q, ad, run, dec⟩ := untyped.decode.okR0 (st := bst) (s := SU) (extra := witExtra) Wit2.ar1_total a1 1#u64 6#u64 (bwv IPb)
+    hlbl (by decide) sc_hx sc_hx0 sc_cur a0 a1' a2 a3 a4 a5 hnv hns sc_ers (by decide) sc_dest ere ern sc_e2
+    (by simpa using sc_e4) (by simpa using sc_hwin) (by simpa using sc_eal) hst hc
+  obtain ⟨W, nfi, hnfi, hcap⟩ := untyped.retype.factsR0 Wit2.ar1_total Dp P D.ch.sys source e args run
+  refine ⟨q, ad, dec, W, nfi, ?_, hcap⟩
+  have hz : zA (5#u64).val 7#u64 = 7#u64 := by first | rfl | (simp [zA]) | (unfold zA; simp)
+  have e1 : (1#u64 : U64).val = 1 := rfl
+  have e7 : (7#u64 : U64).val = 7 := rfl
+  rw [hnfi, hz, e1, e7]
+  omega
 
 end
 
