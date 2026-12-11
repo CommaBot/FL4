@@ -33,6 +33,13 @@ theorem exit_blk {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} 
   obtain ⟨⟨Ac, _, D⟩, -⟩ := E
   exact ⟨Ac, D.ch.blk⟩
 
+/-- **The words step 7 may write**, a function of the entry state `z` (no existential): the entry prefix's `FAULT_IP` word of the root thread `r`, and
+the `Yield`'s words `YieldW` at the state `x` after that prefix, with the ready queue of the switched-to thread `t` spelled out (`[t]`). -/
+def Step7W (r t : U64) (osc : obj.Sc) (hi ti : U64) (z : BS) (b : U64) : Prop :=
+  b = Endp.regA r layout.reg.FAULT_IP ∨
+  YieldW bst (bL.wr z (Endp.regA r layout.reg.FAULT_IP) (core.num.U64.wrapping_sub (bL.mem z (regWA r layout.reg.NEXT_IP)) 4#u64))
+    (fun _ _ => [t]) osc hi ti t b
+
 set_option maxHeartbeats 8000000 in
 /-- **Step 7 of the main line** (module docstring). -/
 theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
@@ -51,7 +58,8 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       RunCtx0 bst g1.H.tcbs p.t p.sc p.cp y ∧ MainEnd p.t y ∧
       (∃ (b : Bool) (a' : WA), syscall.syscall bst AR1 (usrS4 p.r z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a')) ∧
       -- the root thread: still `Running`, queued, alone in the ready queue of priority 255
-      bL.mem y (stA p.r) = sched.TS_RUNNING ∧ bL.mem y (inqA p.r) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) p.r := by
+      bL.mem y (stA p.r) = sched.TS_RUNNING ∧ bL.mem y (inqA p.r) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) p.r ∧
+      WritesIn bst z y (Step7W p.r p.t p.rsc p.hi p.ti z) := by
   have hIdle : bL.idleW z ≠ p.t := by rw [m.idleW]; exact m.idlNe
   obtain ⟨Q, Rq, sq⟩ := sqi_of_exit exit
   obtain ⟨Ac, blk⟩ := exit_blk exit
@@ -353,7 +361,21 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have rq : Q255Words (st := bst) y (bL.cpu y) p.r := by
     refine ReadyQueues.q255_words (einv.ready _ einv.cur) ?_
     rw [ecp, Function.update_self, Function.update_self, curx]
-  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, ⟨b, a', hsys⟩, rrun, einqr, rq⟩
+  have wr7 : WritesIn bst z y (Step7W p.r p.t p.rsc p.hi p.ti z) := by
+    have hW' : WritesIn bst x y (YieldW bst x (fun _ _ => [p.t]) p.rsc p.hi p.ti p.t) :=
+      hW.mono (fun b hb => by
+        have e : Q (bL.mem x (affA (bL.curW x))) (bL.mem x (prioA (bL.curW x))) = [p.t] := by
+          rw [curx, xra, xrp]; exact hQt
+        unfold YieldW RB at hb ⊢
+        rw [e] at hb
+        exact hb)
+    have h0 : WritesIn bst z x (fun b => b = Endp.regA p.r layout.reg.FAULT_IP) :=
+      ⟨hk, hc, fun b ab hb => by rw [hx]; exact bL.mem_wr_ne haF ab (fun e => hb (UScalar.eq_of_val_eq e.symm))⟩
+    refine (h0.trans hW').mono (fun b hb => ?_)
+    unfold Step7W
+    rw [← hx]
+    exact hb
+  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, ⟨b, a', hsys⟩, rrun, einqr, rq, wr7⟩ -- audit:anon-ok ∃/∧, no structure
 
 /-- **`ClockStill` along the main line** (the leaf of the step 4 → 7 segment): the arch state `a` of every entry of the segment is the same one, and the clock it reads is the core's `CUR_TIME` word, which no step of the segment writes. -/
 theorem ClockStill.of_curTime {a : WA} {s s' : BS} (h : ClockStill (st := bst) AR1 a s) (e : bL.curTime s' = bL.curTime s) :
