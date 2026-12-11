@@ -3818,3 +3818,5 @@ import Fl4ProofsA64.P3.S1aWaitBlock
 import Fl4ProofsA64.P3.S1aWaitStep
 import Fl4ProofsA64.P3.S1aMainEpUsr
 import Fl4ProofsA64.P3.S1aMainNx53
+import Fl4ProofsA64.P3.S1aSendWakeFin
+import Fl4ProofsA64.P3.S1aSendWakeStep
