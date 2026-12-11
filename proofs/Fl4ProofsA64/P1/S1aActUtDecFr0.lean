@@ -143,7 +143,7 @@ theorem untyped.decode.frameF (hA : P0.ArchTotal ar) {U Ac : Set U64}
     have pos : 0 < aligned.val :=
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R args).pa
     refine WP.spec_mono (untyped.retype.liveRF hA C pos a) ?_
-    rintro _ ⟨E, -, -, -, F⟩
+    rintro _ ⟨E, -, -, -, F, -⟩
     exact fin (CrtA.of_args R args) E.fr F
   · obtain ⟨x, hxm, hx0, idx, dep, val, ers, hv64, erd, ees, resetEq, rest⟩ := args
     obtain ⟨v, nc⟩ := resetEq.1 rfl
@@ -159,7 +159,7 @@ theorem untyped.decode.frameF (hA : P0.ArchTotal ar) {U Ac : Set U64}
     have pos : 0 < aligned.val :=
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb 0#u64 R.cap) (CrtA.of_args R args').pa
     refine WP.spec_mono (untyped.retype.liveRF hA C pos a) ?_
-    rintro _ ⟨E, -, -, -, F⟩
+    rintro _ ⟨E, -, -, -, F, -⟩
     exact fin (CrtA.of_args R args') E.fr F
 
 /-- **The decode of a free-index-0 RAM Untyped writes only `Fr0` words** (module docstring). -/

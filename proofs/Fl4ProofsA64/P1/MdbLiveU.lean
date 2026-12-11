@@ -881,7 +881,8 @@ theorem create_object.winHi (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {
 
 set_option maxHeartbeats 1000000 in
 /-- (gen 142) **`liveR` with the created `Tcb` window** (`WinT`, stepped by `create_object.dbgXW`), and (W36) the
-word-level write frame `RFw'`; `liveRWH` and `liveR` are its projections. -/
+word-level write frame `RFw'` and the source's new free index (the end of the window, as an offset from `p`);
+`liveRWH` and `liveR` are its projections. -/
 theorem untyped.retype.liveRF (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
     {slot p sb fi1 aligned nt us dest off win : U64}
     (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hb0 : 0 < aligned.val) (a1 : A) :
@@ -889,7 +890,9 @@ theorem untyped.retype.liveRF (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
       CrtE st H1 Sg OS1 s1 r.2.1 slot p sb false aligned nt us dest off win ∧
       DbgX st H1 s1 nt aligned (zA nt.val us) r.2.1 win.val ∧
       (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ∧ WinHi st r.2.1 aligned nt us win.val ∧
-      WritesIn st s1 r.2.1 (RFw' st H1 s1 (WKA nt) slot (nxA st s1 slot) aligned (zA nt.val us) (djA dest off) win.val) ⦄ := by
+      WritesIn st s1 r.2.1 (RFw' st H1 s1 (WKA nt) slot (nxA st s1 slot) aligned (zA nt.val us) (djA dest off) win.val) ∧
+      (∃ nfi : U64, nfi.val = aligned.val + win.val * 2 ^ (zA nt.val us).val - p.val ∧
+        capA st r.2.1 slot = .Untyped p sb nfi false) ⦄ := by
   obtain ⟨-, hal, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
   obtain ⟨hSA, -, hK1⟩ := C.stz
   obtain ⟨hS1', -, hV1, hUZ1, -⟩ := hSA
@@ -924,10 +927,10 @@ theorem untyped.retype.liveRF (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
         (DbgV.start H1 s1 nt aligned (zA nt.val us)) w',
         DbgX.capw C hpf (Nat.zero_le _) (DbgX.start H1 s1 nt aligned (zA nt.val us)) w',
         (fun _ => WinT.zero s2 aligned (zA nt.val us)), fun _ _ h => (Nat.not_lt_zero _ h).elim⟩)) ?_
-  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hF, -, hD, hX, hWT, hHi⟩
+  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, hnv, hsr⟩, hF, -, hD, hX, hWT, hHi⟩
   have hW : WritesIn st s1 r.2.1 (RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val) :=
     hF.mono fun b hb => RFw'.toRFw C.os C.src C.dO hnx hb
-  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi, hF⟩
+  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi, hF, ⟨nf, hnv, hsr⟩⟩
   have hnf : (nwA st s1).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (nwA st s1).val :=
     hnF slot C.src p sb fi1 C.cap
   have hne : ¬ RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val b := fun hr => by
