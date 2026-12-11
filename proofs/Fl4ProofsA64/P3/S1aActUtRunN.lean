@@ -155,11 +155,11 @@ theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
 
 set_option maxHeartbeats 16000000 in
 /-- **Closed** (success path): a run whose one step retypes an Untyped into an Endpoint (module docstring). -/
-theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+theorem utRetype_runN_pp {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
-    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA),
+    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA), Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧ (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧
       (∃ k, newKind nt.val us.val = some k ∧ g'.H (bwv UTb) = some k) ∧
       g'.H ≠ (utG r mt sl uw Re bits Pp).H ∧
@@ -180,7 +180,7 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
         SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra SLU) ∧
       (nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1) := by
   obtain ⟨a1, hbud, hpre⟩ := ut_hpreN O hsl hr a ha
-  obtain ⟨Pp, D0⟩ := ut_chainKUN (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, hPp, D0⟩ := ut_chainKUN_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
   have ni : bL.idleW SU ≠ bL.curW SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.2.1
   have nvm : bL.mem SU (stA (bL.curW SU)) ≠ sched.TS_RUNNING_VM := by
@@ -301,9 +301,36 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
       hlen, hdp, masks, hfr, hdec, hE, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
     exact (hE _ (fun b hb => hal b hb) D0.ch.kc D0.ch.col D0.ch.fu).rt.slots_sc h5 rfl D0.ch.col.«case».slot
-  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, hus, absent, ep, ne, frame, rfl, hrun, facts, hbud, e, run,
+  exact ⟨Pp, hPp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, hus, absent, ep, ne, frame, rfl, hrun, facts, hbud, e, run,
     S1aRunG.exit Wit2.ar1_total E run, place, osEq⟩
 
+/-- `utRetype_runN_pp` without the value of the pool pages. -/
+theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
+    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
+    (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
+    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA),
+      nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧ (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧
+      (∃ k, newKind nt.val us.val = some k ∧ g'.H (bwv UTb) = some k) ∧
+      g'.H ≠ (utG r mt sl uw Re bits Pp).H ∧
+      (∀ x, x ≠ bwv UTb → g'.H x = (utG r mt sl uw Re bits Pp).H x) ∧
+      g' = { utG r mt sl uw Re bits Pp with
+        H := H', OS := s1aRtSlots OS1 false nt us aligned win,
+        Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q,
+        U := rtUserSet w1U aligned nt us win } ∧
+      untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a2) ∧
+      RtNewFacts q OS1 aligned nt us win ∧
+      syscall.budget_ok bst AR1 SU a = ok (true, SU, a1) ∧
+      syscall.syscall bst AR1 SU a number false = ok (res, s', a') ∧
+      S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
+        (utG r mt sl uw Re bits Pp) SU g' s' ∧
+      S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te {bwv KTb} g'.U g'.Lv Re g'.bits (fun _ => 1) n
+        (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧
+      (number = fl4_abi.syscall.SysSend →
+        SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra SLU) ∧
+      (nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1) := by
+  obtain ⟨Pp, -, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, h⟩ := utRetype_runN_pp (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) hpin hfam O OU U hsl hr Re bits n a ha number hn
+  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, h⟩
 
 end
 

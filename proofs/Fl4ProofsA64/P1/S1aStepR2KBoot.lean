@@ -37,15 +37,15 @@ theorem w0_s1aStepEntryK {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 /-- **At the user boot state with a kernel table** the entry of `s1aStepR2K` holds. -/
-theorem w1K_s1aStepEntryK {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
+theorem w1K_s1aStepEntryK_pp {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
     (Re bits KLv : U64 → Nat) (n : U64) :
-    ∃ Pp : Set U64,
+    ∃ Pp : Set U64, Pp = PoolSet bst Set.univ (w1S kb ib nc r now mt sl uw) ∧
       S1aR2 bst (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc) (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
         {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits n (w1S kb ib nc r now mt sl uw) ∧
       S1aKtUt bst (w1OS kb ib nc) {bwv KTb} (w1S kb ib nc r now mt sl uw) ∧
       S1aHiK bst (w1OS kb ib nc) {bwv KTb} KLv (w1S kb ib nc r now mt sl uw) := by
-  obtain ⟨Pp, W, R, sep⟩ := w1K_s1aStepEntry P Re bits n (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
-  refine ⟨Pp, R, sep, fun t ht _ o ho al e => ?_, fun y hy root m a c => ?_⟩
+  obtain ⟨Pp, hPp, W, R, sep⟩ := w1K_s1aStepEntry_pp P Re bits n (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  refine ⟨Pp, hPp, R, sep, fun t ht _ o ho al e => ?_, fun y hy root m a c => ?_⟩
   · have same : t = bwv KTb := ht
     subst same
     have level : Function.update w1Lv (bwv KTb) 1 (bwv KTb) = 1 := by simp
@@ -56,6 +56,17 @@ theorem w1K_s1aStepEntryK {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64
   · have held : root ∈ HvRt bst (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) := ⟨y, hy, m, a, c⟩
     rw [← R.highRoots] at held
     exact held.elim
+
+/-- `w1K_s1aStepEntryK_pp` without the value of the pool pages. -/
+theorem w1K_s1aStepEntryK {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
+    (Re bits KLv : U64 → Nat) (n : U64) :
+    ∃ Pp : Set U64,
+      S1aR2 bst (KtH (w1H kb ib nc) {bwv KTb}) (w1OS kb ib nc) (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
+        {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits n (w1S kb ib nc r now mt sl uw) ∧
+      S1aKtUt bst (w1OS kb ib nc) {bwv KTb} (w1S kb ib nc r now mt sl uw) ∧
+      S1aHiK bst (w1OS kb ib nc) {bwv KTb} KLv (w1S kb ib nc r now mt sl uw) := by
+  obtain ⟨Pp, -, h⟩ := w1K_s1aStepEntryK_pp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P Re bits KLv n
+  exact ⟨Pp, h⟩
 
 end BootWit
 

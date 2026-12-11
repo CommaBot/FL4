@@ -48,12 +48,12 @@ theorem ut_ktWin : ∀ q ∈ ({bwv KTb} : Set U64),
   norm_num
 
 /-- **The chain at `w1` with the kernel table.** -/
-theorem ut_chainK1 (Re bits : U64 → Nat) (n : U64) :
-    ∃ Pp : Set U64,
+theorem ut_chainK1_pp (Re bits : U64 → Nat) (n : U64) :
+    ∃ Pp : Set U64, Pp = PoolSet bst Set.univ S1 ∧
       S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
         {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
         (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) S1 := by
-  obtain ⟨Pp, R, sep, hik⟩ := w1K_s1aStepEntryK lay1 Re bits (fun _ => 1) n (r := r) (now := wNow) (mt := mt)
+  obtain ⟨Pp, hPp, R, sep, hik⟩ := w1K_s1aStepEntryK_pp lay1 Re bits (fun _ => 1) n (r := r) (now := wNow) (mt := mt)
     (sl := sl) (uw := uw)
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
   have Bd := w1K_bundleU lay1 Wit2.ar1_total Wit2.ar1_plat canon1.1 Re bits (r := r) (now := wNow) (mt := mt)
@@ -67,10 +67,19 @@ theorem ut_chainK1 (Re bits : U64 → Nat) (n : U64) :
     (w1_bxi (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1).blk
   have ts : TcbSlotsOS (HK).tcbs (w1OS KB IB 1) := by
     rw [X.addOKP.tcbs_eq (by simp)]; exact w1_tcbSlots lay1
-  exact ⟨Pp,
+  exact ⟨Pp, hPp,
     { ch := S1aChain.ofParts Bd.del.del (w1_frUb lay1) (VcCap.bootG (w1_caps lay1)) Bd.sys Bd.sym blk lay1.w0.nc0 ts
         Bd.hks (S1aArmCol.addKt X C0) (S1aCapCol.addKt X K0) (w1_devFrAl lay1) R sep hik
       I := Bd.del }⟩
+
+/-- `ut_chainK1_pp` without the value of the pool pages. -/
+theorem ut_chainK1 (Re bits : U64 → Nat) (n : U64) :
+    ∃ Pp : Set U64,
+      S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
+        {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
+        (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) S1 := by
+  obtain ⟨Pp, -, h⟩ := ut_chainK1_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  exact ⟨Pp, h⟩
 
 /-- **The kernel table's placement at the Retype state.** -/
 theorem ut_ktOut : KtOut bst H1 (bootCs 1) (w1OS KB IB 1) ∅ w1Ub {bwv KTb} SU := by

@@ -71,7 +71,8 @@ def CfgTwoPost (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (n : U
   WritesIn bst (witSuN 5#u64 7#u64 r wNow mt sl uw) s' (ScW (witSuN 5#u64 7#u64 r wNow mt sl uw)) ∧
   WritesIn bst (rcPre (cfgS4 20#u64 s') RT) y2 (fun b => (¬ Outside b (bwv UTb) 7 ∨ b = stA RT) ∨
   SchedResW (rcPre (cfgS4 20#u64 s') RT) b) ∧
-  RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2
+  RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2 ∧
+  Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw)
 
 set_option maxHeartbeats 4000000 in
 /-- **Closed** (module docstring). -/
