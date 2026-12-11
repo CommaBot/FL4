@@ -76,12 +76,11 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (hbud : BudArchOK a y (fun mb => mb.val ≤ p.hA.val ∧ mb.val ≤ p.a0.val))
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
     (U : Usr6 g1 p y ip sp) :
-    ∃ (z : BS) (Q : U64 → U64 → List U64) (Rq : U64 → List U64),
+    ∃ z : BS,
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 z ∧
       S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty z ∧
       RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib z ∧
-      SchedQueuesInv bst g1.H.tcbs g1.Cs g1.H.omega g1.H z
-        (Function.update Q (bL.cpu y) (Function.update (Q (bL.cpu y)) 255#u64 [p.t])) Rq ∧
+      Q255Words (st := bst) z (bL.cpu y) p.t ∧
       bL.mem z (stA p.t) = sched.TS_RESTART ∧ bL.mem z (inqA p.t) = sched.Q_QUEUED ∧
       bL.mem z (wa p.t 528#u64) = ip ∧ bL.mem z (wa p.t 512#u64) = ip ∧ bL.mem z (wa p.t 504#u64) = sp ∧
       bL.mem z (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 ∧
@@ -303,8 +302,10 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have x4 : bL.mem x (wa p.r 288#u64) = ip := e288 ▸ rg _ _ (by simp [rl6])
   have x5 : bL.mem x (wa p.r 296#u64) = sp := e296 ▸ rg _ _ (by simp [rl6])
   rw [hc] at sq' z6
+  have qw : Q255Words (st := bst) z (bL.cpu y) p.t :=
+    ReadyQueues.q255_words (sq'.ready _ sq.cur) (by simp)
   rw [nodeAt_of_ksb hk] at z6
-  refine ⟨z, Q, Rq, step.1, step.2, R', sq', z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, ?_⟩
+  refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, ?_⟩
   · refine z6.trans ?_
     have h := hcons
     unfold LawfulStore.nodeA at h
