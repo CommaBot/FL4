@@ -322,11 +322,18 @@ theorem s1aNewT_sc {kind : Nat} (hnt : nt.val = 5) (hk : kind = 8 ∨ kind = 14)
   rintro ⟨h, -⟩
   omega
 
-/-- **`s1aRtPt` is `Pt` (SC creation).** -/
-theorem s1aRtPt_sc (hnt : nt.val = 5) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val) :
+theorem s1aNewT_ne {kind : Nat} (hn : nt.val ≠ kind) : s1aNewT aligned nt us win kind = ∅ := by
+  ext t
+  simp only [s1aNewT, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+  rintro ⟨h, -⟩
+  exact hn h
+
+/-- **`s1aRtPt` is `Pt` for every type that makes no table** (`nt` is none of `8, 11, 13, 14`): the one proof behind the SC and Thread instances. -/
+theorem s1aRtPt_gen (hn : nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 13 ∧ nt.val ≠ 14)
+    (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val) :
     s1aRtPt Pt lo hi aligned nt us win = Pt := by
-  have h8 := s1aNewT_sc (aligned := aligned) (us := us) (win := win) hnt (Or.inl rfl)
-  have h14 := s1aNewT_sc (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
+  have h8 := s1aNewT_ne (aligned := aligned) (us := us) (win := win) hn.1
+  have h14 := s1aNewT_ne (aligned := aligned) (us := us) (win := win) hn.2.2.2
   have hP : NewPt nt aligned us win = ∅ := by
     ext t
     simp only [NewPt, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
@@ -349,25 +356,39 @@ theorem s1aRtPt_sc (hnt : nt.val = 5) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo 
   rw [h8, h14, hP, hG _ _ hE, hG _ _ rfl, off]
   simp
 
-/-- **`s1aRtTb` is `Tb` (SC creation).** -/
-theorem s1aRtTb_sc (hnt : nt.val = 5) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val)
+/-- **`s1aRtTb` is `Tb` for every type that makes no HighVSpace root** (`nt ≠ 14`). -/
+theorem s1aRtTb_gen (hn : nt.val ≠ 14) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val)
     (htb : Tb ⊆ Pt) : s1aRtTb Tb Pt lo hi aligned nt us win = Tb := by
-  have h14 := s1aNewT_sc (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
+  have h14 := s1aNewT_ne (aligned := aligned) (us := us) (win := win) hn
   unfold s1aRtTb
   rw [h14]
   ext t
   simp only [Set.mem_union, Set.mem_setOf_eq, Set.mem_empty_iff_false, or_false]
   exact ⟨fun h => h.1, fun h => ⟨h, htb h, hoff t (htb h)⟩⟩
 
-/-- **`s1aRtLv` is `Lv` (SC creation).** -/
-theorem s1aRtLv_sc {Lv : U64 → Nat} (hnt : nt.val = 5) :
+/-- **`s1aRtLv` is `Lv` for every type that makes no HighVSpace root** (`nt ≠ 14`). -/
+theorem s1aRtLv_gen {Lv : U64 → Nat} (hn : nt.val ≠ 14) :
     s1aRtLv Lv aligned nt us win = Lv := by
-  have h14 := s1aNewT_sc (aligned := aligned) (us := us) (win := win) hnt (Or.inr rfl)
+  have h14 := s1aNewT_ne (aligned := aligned) (us := us) (win := win) hn
   funext t
   unfold s1aRtLv
   rw [h14]
   simp
 
+/-- **`s1aRtPt` is `Pt` (SC creation).** -/
+theorem s1aRtPt_sc (hnt : nt.val = 5) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val) :
+    s1aRtPt Pt lo hi aligned nt us win = Pt :=
+  s1aRtPt_gen (by omega) hoff
+
+/-- **`s1aRtTb` is `Tb` (SC creation).** -/
+theorem s1aRtTb_sc (hnt : nt.val = 5) (hoff : ∀ p ∈ Pt, p.val + 4096 ≤ lo ∨ hi ≤ p.val)
+    (htb : Tb ⊆ Pt) : s1aRtTb Tb Pt lo hi aligned nt us win = Tb :=
+  s1aRtTb_gen (by omega) hoff htb
+
+/-- **`s1aRtLv` is `Lv` (SC creation).** -/
+theorem s1aRtLv_sc {Lv : U64 → Nat} (hnt : nt.val = 5) :
+    s1aRtLv Lv aligned nt us win = Lv :=
+  s1aRtLv_gen (by omega)
 
 end growset
 
