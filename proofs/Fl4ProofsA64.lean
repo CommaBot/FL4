@@ -3833,4 +3833,5 @@ import Fl4ProofsA64.P3.S1aMainStep10Pre
 import Fl4ProofsA64.P3.S1aMainRun11
 import Fl4ProofsA64.P3.S1aMainRun11Chain
 import Fl4ProofsA64.P3.S1aMainRun8
+import Fl4ProofsA64.P3.S1aAvoids
 import Fl4ProofsA64.P3.S1aMainRun10

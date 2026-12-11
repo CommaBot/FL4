@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.S1aMainStep10Pre
+import Fl4ProofsA64.P3.S1aAvoids
 import Fl4ProofsA64.P3.S1aMain10
 import Fl4ProofsA64.P3.S1aMainSeam67Of
 import Fl4ProofsA64.P1.S1aBlkScq
@@ -36,63 +37,6 @@ local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 
 /-- The parameters at the exit of step 10: no thread is ready at priority 255. -/
 abbrev mainP10 (sl : U64) (y5 : BS) : MainP := (mainP8 sl y5).withV { (mainP8 sl y5).vals with vQ255 := 0#u64 }
-
-/-- **A word of a TCB off the offsets step 10 writes.** -/
-theorem waitW_not_tcb {x : BS} {T : Set U64} (hP : TcbPlaced T) (hE : EpPlaced T EP) (hN : NodePlaced bst T x (bL.cpu x))
-    {rt t u K : U64} (hr : rt ∈ T) (ht : t ∈ T) (hu : u ∈ T) (hK : K.val < 4096)
-    (hn : K.val ≠ 3328 ∧ K.val ≠ 3336 ∧ K.val ≠ 3360 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3592) :
-    ¬ WaitW bst x rt t EP (wa u K) := by
-  have hua := hP u hu
-  have hv := field_val hua hK
-  have fv : ∀ w ∈ T, ∀ K' : U64, K'.val < 4096 → wa u K = wa w K' → K.val = K'.val := fun w hw K' hK' e => by
-    have v := congrArg UScalar.val e
-    rw [hv, field_val (hP w hw) hK'] at v
-    have := hua.align
-    have := (hP w hw).align
-    omega
-  have nd : ∀ o : U64, o.val < 4288 → wa u K ≠ bL.nodeAt x (bL.cpu x) o := fun o ho e => node_ne_field hN ho hu hua hK e.symm
-  have epd := hE.disj u hu
-  have vE : (EP).val = UTb + 8192 := bwv_val (by norm_num)
-  rintro ((h | h | h | h | h | h | h | h) | (⟨w, hw, h | h⟩ | h | ⟨o, -, ho, -, h⟩))
-  · rw [stA_eq] at h; exact hn.1 (fv rt hr _ (by simp) h)
-  · exact hn.2.1 (fv rt hr _ (by simp) h)
-  · exact hn.2.2.1 (fv rt hr _ (by simp) h)
-  · exact nd _ (by rw [act_val]; omega) h
-  · exact hn.2.2.2.2.2.1 (fv rt hr 3496#u64 (by simp) h)
-  · exact hn.2.2.2.2.2.2.1 (fv rt hr 3504#u64 (by simp) h)
-  · have v := congrArg UScalar.val h; rw [hv, epHeadA_val] at v; omega
-  · have v := congrArg UScalar.val h; rw [hv, epTSA_val hE] at v; omega
-  · have hwT : w ∈ T := by simp at hw; rcases hw with rfl | rfl <;> assumption
-    exact hn.2.2.2.1 (fv w hwT 3480#u64 (by simp) h)
-  · have hwT : w ∈ T := by simp at hw; rcases hw with rfl | rfl <;> assumption
-    exact hn.2.2.2.2.1 (fv w hwT 3488#u64 (by simp) h)
-  · rw [inqA_eq] at h; exact hn.2.2.2.2.2.2.2 (fv t ht _ (by simp) h)
-  · exact nd o ho h
-
-/-- **A low node word** (`IDLE_THREAD`, `IDLE_SC`, `CUR_TIME`) is not written by step 10. -/
-theorem waitW_not_node {x : BS} {T : Set U64} (hP : TcbPlaced T) (hE : EpPlaced T EP) (hN : NodePlaced bst T x (bL.cpu x))
-    {rt t o : U64} (hr : rt ∈ T) (ht : t ∈ T) (ho : o.val < 136) (hoff : ¬ ChooseSwitchOff o.val)
-    (he : bL.nodeAt x (bL.cpu x) o ≠ epHeadA EP ∧ bL.nodeAt x (bL.cpu x) o ≠ epTSA EP) :
-    ¬ WaitW bst x rt t EP (bL.nodeAt x (bL.cpu x) o) := by
-  have ho' : o.val < 4288 := by omega
-  have fl : ∀ w ∈ T, ∀ K : U64, K.val < 4096 → bL.nodeAt x (bL.cpu x) o ≠ wa w K := fun w hw K hK =>
-    node_ne_field hN ho' hw (hP w hw) hK
-  have h16 : o.val ≠ 16 := fun h => hoff (by unfold ChooseSwitchOff; omega)
-  rintro ((h | h | h | h | h | h | h | h) | (⟨w, hw, h | h⟩ | h | ⟨k, hk, hlt, -, h⟩))
-  · rw [stA_eq] at h; exact fl rt hr _ (by simp) h
-  · exact fl rt hr _ (by simp) h
-  · exact fl rt hr _ (by simp) h
-  · exact nodeAt_ne hN ho' (by rw [act_val]; omega) (by rw [act_val]; exact h16) h
-  · exact fl rt hr 3496#u64 (by simp) h
-  · exact fl rt hr 3504#u64 (by simp) h
-  · exact he.1 h
-  · exact he.2 h
-  · have hwT : w ∈ T := by simp at hw; rcases hw with rfl | rfl <;> assumption
-    exact fl w hwT 3480#u64 (by simp) h
-  · have hwT : w ∈ T := by simp at hw; rcases hw with rfl | rfl <;> assumption
-    exact fl w hwT 3488#u64 (by simp) h
-  · rw [inqA_eq] at h; exact fl t ht _ (by simp) h
-  · exact nodeAt_ne hN ho' hlt (fun e => hoff (e ▸ hk)) h
 
 /-- **A word of the endpoint object** is in no `OS` slot. -/
 theorem os_apart_ep {H : Heap} {OS : Set U64} (hok : HeapOK H) (hsp : SlotPlaced H OS) {e w : U64} (he : H e = some .ep)
@@ -143,6 +87,66 @@ theorem waitW_cases {x : BS} {T : Set U64} (hE : EpPlaced T EP) {rt t b : U64} (
     · exact R 3488#u64 (by simp) (by simp) h
   · rw [inqA_eq] at h; exact Tt _ (by simp) (by simp) h
   · exact Or.inr (Or.inl ⟨o, hlt, Or.inr ho, h⟩)
+
+/-- **The one write-set obligation of step 10**: `WaitW` but `CONSUMED` lies in `wait10R`. -/
+theorem wait10_sub {x : BS} {T : Set U64} (hE : EpPlaced T EP) (hN : NodePlaced bst T x (bL.cpu x)) (kx : bL.ksb x = KB)
+    (cx : bL.cpu x = 0#u64) {b : U64} (h : WaitW bst x RT TT EP b) (hc : b ≠ bL.nodeA x layout.node.CONSUMED) : InR wait10R b.val := by
+  have pt : ∀ lo len : Nat, (lo, len) ∈ wait10R → lo ≤ b.val → b.val < lo + len → InR wait10R b.val := fun lo len m a c => ⟨(lo, len), m, a, c⟩
+  have vE : (EP).val = UTb + 8192 := bwv_val (by norm_num)
+  have vr : ∀ K : U64, K.val < 4096 → (wa RT K).val = RTb + K.val := fun K hK => by
+    rw [waV (by rw [show (RT).val = RTb from vRT]; omega), show (RT).val = RTb from vRT]
+  have vt : ∀ K : U64, K.val < 4096 → (wa TT K).val = UTb + 4096 + K.val := fun K hK => by
+    rw [waV (by rw [vTT]; omega), vTT]
+  have node : ∀ o : U64, o.val < 4288 → (o.val = 16 ∨ ChooseSwitchOff o.val) → b = bL.nodeAt x (bL.cpu x) o → InR wait10R b.val := by
+    intro o ho hoff e
+    have h40 : o.val ≠ 40 := fun h => hc (by
+      rw [e, show o = layout.node.CONSUMED from UScalar.eq_of_val_eq (by rw [h]; simp [layout.node.CONSUMED])]; rfl)
+    have v : b.val = KBn + 223488 + o.val := by
+      have hb : bL.nodeBase x 0#u64 = KBn + 223488 := by unfold LawfulStore.nodeBase; rw [kx]; simp
+      rw [e, nodeAt_val hN ho, cx, hb]
+    unfold ChooseSwitchOff at hoff
+    have : o.val = 0 ∨ (16 ≤ o.val ∧ o.val < 32 ∧ (o.val = 16 ∨ o.val = 24)) ∨ o.val = 56 ∨ o.val = 80 ∨ o.val = 120 ∨ o.val = 128 ∨ 136 ≤ o.val := by omega
+    rcases this with h | ⟨h1, h2, -⟩ | h | h | h | h | h
+    · exact pt (KBn + 223488) 8 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 16) 16 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 56) 8 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 80) 8 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 120) 16 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 120) 16 (by decide) (by omega) (by omega)
+    · exact pt (KBn + 223488 + 136) 4152 (by decide) (by omega) (by omega)
+  have r3 : ∀ K : U64, K.val < 4096 → (3328 ≤ K.val ∧ K.val < 3344 ∨ 3360 ≤ K.val ∧ K.val < 3368 ∨ 3480 ≤ K.val ∧ K.val < 3512) →
+      b = wa RT K → InR wait10R b.val := fun K hK hr e => by
+    have v : b.val = RTb + K.val := by rw [e, vr K hK]
+    rcases hr with h | h | h
+    · exact pt (RTb + 3328) 16 (by decide) (by omega) (by omega)
+    · exact pt (RTb + 3360) 8 (by decide) (by omega) (by omega)
+    · exact pt (RTb + 3480) 32 (by decide) (by omega) (by omega)
+  have t3 : ∀ K : U64, K.val < 4096 → (3480 ≤ K.val ∧ K.val < 3496) → b = wa TT K → InR wait10R b.val := fun K hK hr e => by
+    have v : b.val = UTb + 4096 + K.val := by rw [e, vt K hK]
+    exact pt (UTb + 4096 + 3480) 16 (by decide) (by omega) (by omega)
+  rcases h with (h | h | h | h | h | h | h | h) | (⟨w, hw, h | h⟩ | h | ⟨o, ho, hlt, -, h⟩)
+  · rw [stA_eq] at h; exact r3 _ (by simp) (by simp) h
+  · exact r3 _ (by simp) (by simp) h
+  · exact r3 _ (by simp) (by simp) h
+  · exact node _ (by rw [act_val]; omega) (Or.inl act_val) h
+  · exact r3 3496#u64 (by simp) (by simp) h
+  · exact r3 3504#u64 (by simp) (by simp) h
+  · have v : b.val = UTb + 8192 := by rw [h, epHeadA_val, vE]
+    exact pt (UTb + 8192) 16 (by decide) (by omega) (by omega)
+  · have v : b.val = UTb + 8192 + 8 := by rw [h, epTSA_val hE, vE]
+    exact pt (UTb + 8192) 16 (by decide) (by omega) (by omega)
+  · have hw' : w = TT ∨ w = RT := by simpa using hw
+    rcases hw' with rfl | rfl
+    · exact t3 3480#u64 (by simp) (by simp) h
+    · exact r3 3480#u64 (by simp) (by simp) h
+  · have hw' : w = TT ∨ w = RT := by simpa using hw
+    rcases hw' with rfl | rfl
+    · exact t3 3488#u64 (by simp) (by simp) h
+    · exact r3 3488#u64 (by simp) (by simp) h
+  · rw [inqA_eq] at h
+    have v : b.val = UTb + 4096 + 3592 := by rw [h, vt _ (by simp)]; simp
+    exact pt (UTb + 4096 + 3592) 8 (by decide) (by omega) (by omega)
+  · exact node o hlt (Or.inr ho) h
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
@@ -486,31 +490,26 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
   have kz : bL.ksb y10 = bL.ksb x := wz.1
   have cz : bL.cpu y10 = bL.cpu x := wz.2.1
   -- the words after the step
-  have ttz : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
-      (K.val ≠ 3328 ∧ K.val ≠ 3336 ∧ K.val ≠ 3360 ∧ K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3592) →
-      ∀ v ∈ g9.H.tcbs, bL.mem y10 (wa v K) = bL.mem x (wa v K) := fun K hK h8 hn v hv => by
-    have al : Aligned (wa v K) := field_aligned (hTPx v hv) hK h8
-    exact wz.mem_eq al (waitW_not_tcb hTPx hE hN hrT htT hv hK hn)
-  have apart : ∀ b : U64, (b.val < RTb ∨ RTb + 4096 ≤ b.val) → (b.val < UTb + 4096 ∨ UTb + 8192 ≤ b.val) →
-      (∀ o : U64, o.val < 4288 → bL.nodeAt x (bL.cpu x) o ≠ b) → (b.val < UTb + 8192 ∨ UTb + 8192 + 16 ≤ b.val) →
-      ¬ WaitW bst x RT TT EP b := fun b h1 h2 h3 h4 hw => by
-    rcases waitW_cases hE hT htta hw with ⟨K, hK, -, h | h⟩ | ⟨o, ho, -, h⟩ | ⟨e1, e2⟩
-    · have e := congrArg UScalar.val h; rw [waV (by have := hT.fits; omega), vr] at e; omega
-    · have e := congrArg UScalar.val h; rw [waV (by have := htta.fits; omega), vt] at e; omega
-    · exact h3 o ho h.symm
-    · omega
+  have wz' : WritesIn bst x y10 (fun b => WaitW bst x RT TT EP b ∧ b ≠ bL.nodeA x layout.node.CONSUMED) :=
+    ⟨wz.1, wz.2.1, fun b ab h => by
+      by_cases hb : b = bL.nodeA x layout.node.CONSUMED
+      · rw [hb]; exact hcons10.trans oldx.consumed.symm
+      · exact wz.2.2 b ab (fun hw => h ⟨hw, hb⟩)⟩
+  have av := Avoids.of_ranges (W := fun b => WaitW bst x RT TT EP b ∧ b ≠ bL.nodeA x layout.node.CONSUMED)
+    (P := fun b => InR pin10R b.val) (fun _ h => wait10_sub hE hN kx cx h.1 h.2) (fun _ h => h) apart10
+  have kp : ∀ (b : U64) (lo len : Nat), Aligned b → (lo, len) ∈ pin10R → lo ≤ b.val → b.val < lo + len → bL.mem y10 b = bL.mem x b :=
+    fun b lo len al m l u => av.keep wz' al ⟨(lo, len), m, l, u⟩
+  have ttz : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → InR pin10R (UTb + 4096 + K.val) → bL.mem y10 (wa TT K) = bL.mem x (wa TT K) :=
+    fun K hK h8 p => av.keep wz' (field_aligned htta hK h8) (by rw [field_val htta hK, vt]; exact p)
+  have inT : ∀ lo len K : Nat, (UTb + 4096 + lo, len) ∈ pin10R → lo ≤ K → K < lo + len → InR pin10R (UTb + 4096 + K) :=
+    fun lo len K m l u => ⟨(UTb + 4096 + lo, len), m, by omega, by omega⟩
   have capz : ∀ k : Nat, k < 8192 → ∀ o : U64, o.val < 32 → o.val % 8 = 0 →
       bL.mem y10 (wa (bwv (RRb + 32 * k)) o) = bL.mem x (wa (bwv (RRb + 32 * k)) o) := fun k hk o ho h8 => by
     have fitR : RRb + 2 ^ 18 ≤ 2 ^ 64 := by norm_num
     have al : RRb % 8 = 0 := by norm_num
     have sv : (bwv (RRb + 32 * k)).val = RRb + 32 * k := bwv_val (by omega)
     have v : (wa (bwv (RRb + 32 * k)) o).val = RRb + 32 * k + o.val := by rw [waV (by omega), sv]
-    have lt1 : RRb + 2 ^ 18 ≤ UTb := rrb_le_utb
-    have lt2 := cnRR
-    have lt3 : KBn + 800000 ≤ RRb := by norm_num
-    refine wz.mem_eq (by unfold Aligned; omega) (apart _ (by omega) (by omega) (fun p hp e => ?_) (by omega))
-    have e' := congrArg UScalar.val e
-    rw [nodeV p hp, v] at e'; omega
+    exact kp _ RRb (2 ^ 18) (by unfold Aligned; omega) (by decide) (by omega) (by omega)
   have capy : ∀ k : Nat, k < 8192 → capA bst y10 (bwv (RRb + 32 * k)) = capA bst x (bwv (RRb + 32 * k)) := fun k hk => by
     have h0 : wa (bwv (RRb + 32 * k)) 0#u64 = bwv (RRb + 32 * k) := by
       apply UScalar.eq_of_val_eq; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
@@ -525,9 +524,9 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
     rw [e, capy _ (by norm_num)]; exact cap1002
   have nullz : capA bst y10 (slotIdx TT 2#u64) = .Null := by
     have a : bL.mem y10 (slotIdx TT 2#u64) = bL.mem x (slotIdx TT 2#u64) := by
-      rw [slot2]; exact ttz 64#u64 (by simp) (by simp) (by simp) _ htT
+      rw [slot2]; exact ttz 64#u64 (by simp) (by simp) (inT 0 80 _ (by decide) (by simp) (by simp))
     have b' : bL.mem y10 (wa (slotIdx TT 2#u64) 8#u64) = bL.mem x (wa (slotIdx TT 2#u64) 8#u64) := by
-      rw [e72]; exact ttz 72#u64 (by simp) (by simp) (by simp) _ htT
+      rw [e72]; exact ttz 72#u64 (by simp) (by simp) (inT 0 80 _ (by decide) (by simp) (by simp))
     have h := xbuf
     unfold capA at h ⊢
     rw [a, b']; exact h
@@ -536,74 +535,22 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
     rw [e]
     have h' := (sq10.ready _ (e ▸ sq10.cur : bL.cpu x ∈ g9.Cs)).1.rel 255#u64 (by simp)
     simpa using h'.head
-  -- `MainOld` at `y10`: the pinned words are off the write set, but `CONSUMED`, written with its old value `0`
-  have wz' : WritesIn bst x y10 (fun b => WaitW bst x RT TT EP b ∧ b ≠ bL.nodeA x layout.node.CONSUMED) :=
-    ⟨wz.1, wz.2.1, fun b ab h => by
-      by_cases hb : b = bL.nodeA x layout.node.CONSUMED
-      · rw [hb]; exact hcons10.trans oldx.consumed.symm
-      · exact wz.2.2 b ab (fun hw => h ⟨hw, hb⟩)⟩
-  have dRx : MainDisj bst x RT TT (bwv SCb) (bwv RRb) := M.dRsc.node_congr (kx.trans M.ksb.symm) (cx.trans M.cpu0.symm)
-  have dSx : MainDisj bst x RT TT (bwv UTb) (bwv RRb) := M.dSc.node_congr (kx.trans M.ksb.symm) (cx.trans M.cpu0.symm)
-  have IDx := ID9.node_congr (kx.trans k9.symm) (cx.trans c9.symm)
-  have vsc : (bwv UTb).val = UTb := vUT
+  -- `MainOld` at `y10`
+  have G : W3Geo (mainP8 sl y5) mainCf x x :=
+    { hk := rfl, hd := rfl, hr := rfl, hcn := rfl, hrsc := rfl, hsc := rfl,
+      hidl := by show (bwv (IB : U64).val).val = _; rw [bwv_val (by rw [ibv]; norm_num), ibv]
+      hksb := kx, hcpu := cx, hks := rfl, hcs := rfl, ht4 := tt_align,
+      htlo := by show _ ≤ (TT).val; omega
+      hthi := by show (TT).val + 4096 ≤ _; rw [vt]; norm_num }
   have hWpin10 : ∀ b, Aligned b → (WaitW bst x RT TT EP b ∧ b ≠ bL.nodeA x layout.node.CONSUMED) →
-      ¬ MainPinOld (mainP8 sl y5) x b := by
-    rintro b - ⟨hw, hnc⟩ hp
-    have er : (mainP8 sl y5).r.val = RTb := vr
-    have reg : ∀ lo len : Nat, lo ≤ b.val → b.val < lo + len → (lo + len ≤ RTb ∨ RTb + 4096 ≤ lo) →
-        (lo + len ≤ UTb + 4096 ∨ UTb + 8192 ≤ lo) → (lo + len ≤ UTb + 8192 ∨ UTb + 8192 + 16 ≤ lo) →
-        (∀ o : U64, o.val < 4288 → (bL.nodeAt x (bL.cpu x) o).val < lo ∨ lo + len ≤ (bL.nodeAt x (bL.cpu x) o).val) → False :=
-      fun lo len l u h1 h2 h3 n => apart b (by omega) (by omega) (fun o ho e => by have := n o ho; rw [e] at this; omega) (by omega) hw
-    have rWord : ∀ K : U64, (K.val = 3440 ∨ K.val = 3448 ∨ K.val = 3520 ∨ K.val = 3432 ∨ K.val = 3368) → b.val = RTb + K.val → False :=
-      fun K hK e => by
-      have eb : b = wa RT K := by apply UScalar.eq_of_val_eq; rw [waV (by have := hT.fits; omega), vr]; exact e
-      exact waitW_not_tcb hTPx hE hN hrT htT hrT (by omega) (by omega) (eb ▸ hw)
-    have node : ∀ o : U64, o.val < 136 → ¬ ChooseSwitchOff o.val → b = bL.nodeAt x (bL.cpu x) o → False := fun o ho hoff e =>
-      waitW_not_node hTPx hE hN hrT htT ho hoff (heN o (by omega)) (e ▸ hw)
-    have ksw : ∀ n : U64, n.val < 64 → b = wa (bL.ksb x) n → False := fun n hn e => by
-      have lt3 : KBn + 800000 ≤ RRb := by norm_num
-      have lt1 : RRb + 2 ^ 18 ≤ UTb := rrb_le_utb
-      have lt4 : KBn + 800000 ≤ RTb ∨ RTb + 4096 ≤ KBn := by norm_num
-      have fit : KBn + 800000 ≤ 2 ^ 64 := by norm_num
-      have v : b.val = KBn + n.val := by rw [e, kx, waV (by rw [kbv]; omega), kbv]
-      exact apart b (by omega) (by omega) (fun o ho e2 => by have := nodeV o ho; rw [e2, v] at this; omega) (by omega) hw
-    rcases hp with ⟨h1, h2, -⟩ | h | h | h | h | h | h | h | h | h | h | h | h | h | h
-    · exact reg (bwv UTb).val 128 h1 h2 (by have := dSx.scR; omega) (by have := dSx.scT; omega) (by omega) dSx.nSc
-    · have lt : SCb + 128 ≤ UTb := by norm_num
-      have v : (bwv SCb).val = SCb := vSC
-      exact reg (bwv SCb).val 128 h.1 h.2.1 (by have := dRx.scR; omega) (by have := dRx.scT; omega) (by omega) dRx.nSc
-    · exact rWord 3440#u64 (by simp) (by simp; omega)
-    · exact rWord 3448#u64 (by simp) (by simp; omega)
-    · exact rWord 3520#u64 (by simp) (by simp; omega)
-    · have lt : IBn + 4096 ≤ UTb ∨ UTb + 2 ^ 20 ≤ IBn := by norm_num
-      have v : (bwv (IB : U64).val).val = IBn := by rw [bwv_val (by rw [ibv]; norm_num), ibv]
-      have e : b.val = (bwv (IB : U64).val).val + 3440 := h
-      exact reg (bwv (IB : U64).val).val 4096 (by omega) (by omega) (by have := IDx.ir; change _ ∨ _ at this; omega)
-        (by have := IDx.it; change _ ∨ _ at this; omega) (by omega) IDx.nI
-    · obtain ⟨k, hk, e⟩ := h
-      have e' : b.val = RRb + 32 * k ∨ b.val = RRb + 32 * k + 8 := by rw [← vc]; exact e
-      have lt1 : RRb + 2 ^ 18 ≤ UTb := rrb_le_utb
-      exact reg RRb (2 ^ 18) (by omega) (by omega) cnRR (by omega) (by omega) (by rw [← vc]; exact dRx.nCn)
-    · exact hnc h
-    · exact node _ (by simp [layout.node.CUR_TIME]) (by simp [ChooseSwitchOff, layout.node.CUR_TIME]) h
-    · exact node _ (by simp [layout.node.IDLE_SC]) (by simp [ChooseSwitchOff, layout.node.IDLE_SC]) h
-    · exact ksw _ (by simp [layout.ks.DOMAIN_TIME]) h
-    · exact ksw _ (by simp [layout.ks.CUR_DOMAIN]) h
-    · exact node _ (by simp [layout.node.IDLE_THREAD]) (by simp [ChooseSwitchOff, layout.node.IDLE_THREAD]) h
-    · exact rWord 3432#u64 (by simp) (by simp; omega)
-    · exact rWord 3368#u64 (by simp) (by simp; omega)
+      ¬ MainPinOld (mainP8 sl y5) x b := fun b _ hw hp => av b hw (pinOld_sub G hp)
   have scz : bL.mem y10 (scTcbA (bwv UTb)) = bL.mem x (scTcbA (bwv UTb)) := by
     have v : (scTcbA (bwv UTb)).val = UTb + 24 := by
       have fit : UTb + 128 ≤ 2 ^ 64 := by norm_num
       have c : (layout.sc.TCB).val = 24 := by simp [layout.sc.TCB]
-      unfold scTcbA; rw [waV (by omega), vsc, c]
-    have a := dSx.scR
-    have c := dSx.scT
-    refine wz.mem_eq (by have al : UTb % 8 = 0 := by norm_num
-                         unfold Aligned; omega) (apart _ (by omega) (by omega) (fun o ho e => ?_) (by omega))
-    have n := dSx.nSc o ho
-    rw [e] at n
-    omega
+      unfold scTcbA; rw [waV (by rw [vUT]; omega), vUT, c]
+    exact kp _ UTb 128 (by have al : UTb % 8 = 0 := by norm_num
+                           unfold Aligned; omega) (by decide) (by omega) (by omega)
   have nx : ∀ k : U64, k.val < 8192 → bL.mem y10 (wa (mainSlot (bwv RRb) k) 24#u64) = bL.mem x (wa (mainSlot (bwv RRb) k) 24#u64) :=
     fun k hk => by rw [slotv k hk]; exact capz _ hk 24#u64 (by simp) (by simp)
   have old10 : MainOld g9.H (mainP10 sl y5) y10 :=
@@ -617,14 +564,15 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
   have cy : bL.cpu y10 = bL.cpu y8 := cz.trans (cx.trans M.cpu0.symm)
   have main10 : Main10 g9.H (mainP10 sl y5) EP y10 :=
     { old := old10, run := R10, wait := wt
-      tPrio := (ttz 3448#u64 (by simp) (by simp) (by simp) _ htT).trans xpt
-      tAff := ((ttz 3520#u64 (by simp) (by simp) (by simp) _ htT).trans xat).trans cz.symm
-      tDom := (ttz 3432#u64 (by simp) (by simp) (by simp) _ htT).trans
+      tPrio := (ttz 3448#u64 (by simp) (by simp) (inT 3432 24 _ (by decide) (by simp) (by simp))).trans xpt
+      tAff := ((ttz 3520#u64 (by simp) (by simp) (inT 3520 8 _ (by decide) (by simp) (by simp))).trans xat).trans cz.symm
+      tDom := (ttz 3432#u64 (by simp) (by simp) (inT 3432 24 _ (by decide) (by simp) (by simp))).trans
         ((tt3 3432#u64 (by simp) (by simp) (by simp) (by simp)).trans M.tDom)
-      tFault := (ttz 3376#u64 (by simp) (by simp) (by simp) _ htT).trans
+      tFault := (ttz 3376#u64 (by simp) (by simp) (inT 3376 8 _ (by decide) (by simp) (by simp))).trans
         ((tt3 3376#u64 (by simp) (by simp) (by simp) (by simp)).trans M.tFault)
       tNoBuf := nullz
-      rSc := (ttz 3464#u64 (by simp) (by simp) (by simp) _ hrT).trans xrsc
+      rSc := (kp (wa RT 3464#u64) (RTb + 3464) 8 (field_aligned hT (by simp) (by simp)) (by decide)
+        (by rw [field_val hT (by simp), vr]; simp) (by rw [field_val hT (by simp), vr]; simp)).trans xrsc
       rDom := old10.rDom
       slNew := slNewy, slEp := slEpy, eAt := rfl, ep := hE, eOut := heO
       ksb := kz.trans kx, cpu0 := cz.trans cx, rIn := hrT, tIn := htT, tcbs := htc ▸ M.tcbs
