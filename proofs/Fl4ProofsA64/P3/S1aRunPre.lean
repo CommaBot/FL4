@@ -50,9 +50,8 @@ theorem rc_updTs_id {T : Set U64} {s : BS} {a a1 : WA} {n : U64}
     rw [z, z2, bwr_self s (ctA (L := bL) s), bwr_self s (cnA (L := bL) s)]
   rw [ut, e]
 
-/-- **The entry prefix at a `RunCtx` state** (module docstring). The prefix writes `FAULT_IP := NEXT_IP - 4` of the current thread (`s1`); the clock and budget words are premises **at `s1`**
-(a step's `Pre` states them there; `RunCtx.wrFip` moves the context). -/
-theorem rc_prefix {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib n h amt mb : U64} (R : RunCtx bst T c sc cn ib s)
+/-- **The entry prefix at a `RunCtx0` state** (the main lemma; the IPC buffer plays no part). `rc_prefix` below is its corollary. -/
+theorem rc_prefix0 {T : Set U64} {s : BS} {a a1 : WA} {c sc cn n h amt mb : U64} (R : RunCtx0 bst T c sc cn s)
     (hn : AR1.now a = ok (n, a1))
     (hT : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
         (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
@@ -93,6 +92,31 @@ theorem rc_prefix {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib n h amt mb : U6
   · rw [R1.flags]; simp
   · rw [rc_updTs_id R1.placed hn (by rw [hnode]; exact hT)]
     exact (WP.spec_ok _).2 ⟨bs, hQ⟩
+
+/-- **The entry prefix at a `RunCtx` state** (module docstring). The prefix writes `FAULT_IP := NEXT_IP - 4` of the current thread (`s1`); the clock and budget words are premises **at `s1`**
+(a step's `Pre` states them there; `RunCtx.wrFip` moves the context). -/
+theorem rc_prefix {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib n h amt mb : U64} (R : RunCtx bst T c sc cn ib s)
+    (hn : AR1.now a = ok (n, a1))
+    (hT : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CUR_TIME) = n)
+    (hh : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64)) (wa sc layout.sc.REFILL_HEAD) = h)
+    (ha : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (wa (wa (wa sc layout.sc.REFILLS) (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
+    (hmb : sporadic.min_budget AR1 a1 = ok mb)
+    (hle : (bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val ≤ amt.val)
+    (hge : mb.val ≤ amt.val - (bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val)
+    (Q : BS → WA → Prop)
+    (hQ : Q (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64)) a1) :
+    S1aPre bst AR1 s a Q :=
+  rc_prefix0 R.toRunCtx0 hn hT hh ha hmb hle hge Q hQ
 
 end
 
