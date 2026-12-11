@@ -57,7 +57,7 @@ def tcbG (g : S1aG BS) (H' : Heap) (q : BS) (t : U64) : S1aG BS :=
     H := H', OS := s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64,
     Hr := HvRt bst (s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64) q, U := rtUserSet g.U t 1#u64 0#u64 1#u64 }
 
-/-- **`Step3Stmt` with the explicit form of `g'`** (module docstring). -/
+/-- **`Step3Stmt` with the explicit form of `g'`** (module docstring). `q` is the end state of the retype's `untyped.decode` after `budget_ok` (arch `a1`), `H'` the creation's heap (`Post3.heap`). -/
 def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
   ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
     {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
@@ -77,7 +77,11 @@ def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K 
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
       Post3 g g' s y extra c cn UT nfi t cf ∧
-      ∃ (q : BS) (H' : Heap), g' = tcbG g H' q t
+      ∃ (q : BS) (H' : Heap) (a1 ad : WA),
+        syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+        untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+          (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
+        g' = tcbG g H' q t
 
 /-- **Main-line step 3, the Retype of a Thread, with `g' = tcbG g H' q t`** (module docstring). -/
 theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
@@ -195,7 +199,7 @@ theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Na
   have RG : RunCtx bst (insert t g.H.tcbs) c sc cn ib y :=
     Rg'.grow (Set.subset_insert _ _) np
   have hsub : (insert t g.H.tcbs) = H'.tcbs := htcbs.symm
-  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', rfl⟩ -- audit:anon-ok ∃/∧, no structure
+  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q', H', _, _, hb, hdec, rfl⟩ -- audit:anon-ok ∃/∧, no structure
   · show RunCtx bst H'.tcbs c sc cn ib y
     rw [← hsub]; exact RG
   · have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV hook (cptr := cf.k) ⟨rfl, rfl⟩ rfl
