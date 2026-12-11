@@ -29,7 +29,7 @@ local notation "S1b" => w1S KB IB 1 0#u64 0#u64 0#u64 0#u64 (fun _ => 0#u64)
 theorem layout3_nodes {y : BS} (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64) {o : U64} (ho : o.val < 4288) :
     (bL.nodeAt y (bL.cpu y) o).val < RRb := by
   have e : bL.nodeAt y (bL.cpu y) o = bL.nodeAt S1b (bL.cpu S1b) o := by
-    rw [hc, nodeAt_of_ksb (show bL.ksb y = bL.ksb S1b from hk)]; rfl
+    rw [hc, nodeAt_of_ksb (hk.trans ksb1.symm), cpu1]
   have v : (bL.nodeAt S1b (bL.cpu S1b) o).val = KBn + 223488 + (0#u64 : U64).val * 4288 + o.val :=
     nodeAt_bv (r := 0#u64) (now := 0#u64) (mt := 0#u64) lay1.w0 (c := 0#u64) (by simp) ho
   have := lay1.kbR
@@ -60,8 +60,8 @@ theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb +
       align := by simpa using ht4
       fits := by omega }
   have hn := fun {o : U64} (ho : o.val < 4288) => layout3_nodes hk hc ho
-  have hk' : bL.ksb y = bL.ksb S1b := hk
-  have hc' : bL.cpu y = bL.cpu S1b := hc
+  have hk' : bL.ksb y = bL.ksb S1b := hk.trans ksb1.symm
+  have hc' : bL.cpu y = bL.cpu S1b := hc.trans cpu1.symm
   -- the root SC
   have D1 : MainDisj bst y (bwv RTb) t (bwv SCb) (bwv RRb) :=
     (mainDisj_w1 lay1 ht (by omega : UTb ≤ t.val) : MainDisj bst S1b (bwv RTb) t (bwv SCb) (bwv RRb)).node_congr hk' hc'
@@ -87,7 +87,7 @@ theorem layout3_boot {t sl : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb +
       (bL.nodeAt y (bL.cpu y) o).val < (bwv (IB : U64).val).val ∨
         (bwv (IB : U64).val).val + 4096 ≤ (bL.nodeAt y (bL.cpu y) o).val := fun o ho => by
     have e : bL.nodeAt y (bL.cpu y) o = bL.nodeAt S1b (bL.cpu S1b) o := by
-      rw [hc, nodeAt_of_ksb hk']; rfl
+      rw [hc, nodeAt_of_ksb hk', cpu1]
     have h := idl_node_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1 o ho
     rw [idle_w1 (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) lay1] at h
     rw [e]
