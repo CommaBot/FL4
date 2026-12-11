@@ -63,7 +63,14 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
       -- the source Untyped
       (∃ nfi' : U64, nfi'.val = t.val + 16 - UT.val ∧ capA bst y (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) ∧
       -- the heap off the new object
-      (∀ x, x ≠ t → g'.H x = g.H x) := by
+      (∀ x, x ≠ t → g'.H x = g.H x) ∧
+      -- the exit record, with `q` pinned by the decode
+      (∃ (H' : Heap) (q : BS) (a1 ad : WA),
+        g' = { g with H := H', OS := s1aRtSlots g.OS false 2#u64 0#u64 t 1#u64,
+                      Hr := HvRt bst (s1aRtSlots g.OS false 2#u64 0#u64 t 1#u64) q, U := rtUserSet g.U t 2#u64 0#u64 1#u64 } ∧
+        syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+        untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+          (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad)) := by
   have two : (2#u64 : U64).val = 2 := rfl
   have R1 : RunCtx bst g.H.tcbs c sc cn ib (rcPre s c) := R.wrFip _
   have hwk : ¬ WKA 2#u64 := by unfold WKA; rw [two]; omega
@@ -74,7 +81,7 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
     rw [if_neg (by simp)]
     simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
       fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA]
-  obtain ⟨y, q, a', H', Ac1, Ub1, Ac', lo, hi', step, esys, Rg, pl, wW, E1, tail, nfi', hnfi, capS⟩ :=
+  obtain ⟨y, q, a', H', Ac1, Ub1, Ac', lo, hi', step, esys, Rg, pl, wW, E1, tail, ⟨nfi', hnfi, capS⟩, a1x, adx, hbr, hdec⟩ :=
     rt_step E R hcn M G (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace]) ers (by simp)
       hwk clk hhd ha hbud KT hCur Gm.toRtGeom hex hsl (fun q => (RtEN.fam (Or.inl two)))
   have hj : (0 : Nat) < (1#u64 : U64).val := by simp
@@ -331,7 +338,7 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
     · exact Or.inr (Or.inr (Or.inl e))
     · exact Or.inr (Or.inl e)
     · exact Or.inr (Or.inr (Or.inr e)))
-  refine ⟨_, y, a', step, esys, Rg, wr, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, ⟨nfi', hnfi, srcY⟩, same⟩ -- audit:anon-ok ∃/∧, no structure
+  refine ⟨_, y, a', step, esys, Rg, wr, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, ⟨nfi', hnfi, srcY⟩, same, H', q, a1x, adx, rfl, hbr, hdec⟩ -- audit:anon-ok ∃/∧, no structure
   · rw [ehead]
     exact zeroY t alt (by unfold InObj; rw [bits]; omega)
   · refine zeroY _ (by unfold Aligned; rw [ets]; omega) (by unfold InObj; rw [bits, ets]; omega)
