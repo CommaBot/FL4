@@ -94,7 +94,7 @@ theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
   obtain ⟨r, mt, sl, uw, a, U, hsl, hr, ha⟩ := main_hyps_inst
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
     z, y, M⟩ := main_run_7 O OU U hsl hr (fun _ => 0) (fun _ => 0) a ha
-  obtain ⟨-, run7, -, -, hend, -, hst, hinq, hq⟩ := M
+  obtain ⟨-, run7, -, -, hend, -, hst, hinq, hq, -⟩ := M
   exact ⟨r, mt, sl, uw, Pp, g3, y, run7, hend.1, hend.2, hst, hinq, hq⟩
 
 end
