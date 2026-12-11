@@ -41,13 +41,18 @@ structure CfgMsg (s : BS) (c cn ib k16 s16 cpu kx sa p sz bud badge fl : U64) : 
   mr3 : bL.mem s (regWA c layout.reg.X5) = badge
   mr4 : bL.mem s (bufWA ib 5#u64) = fl
 
-/-- **The target SchedContext `p` and the context's words at `s`** (module docstring): `p` has no thread and a placed window of `2 ^ sb` bytes with room for two refills; the window contains none of the words
-`RunCtx` and the thread-state/scheduling words read (the thread's `STATE`, `SC`, `IN_QUEUES`, yield words, the node's words, the current SC's `REFILL_MAX` word). -/
-structure CfgTgt (T : Set U64) (s : BS) (c sc p : U64) (sb : Nat) : Prop where
+/-- **The current thread `c` stays schedulable on its SchedContext `sc` and no time is charged, at `s`**: `sc` is non-null and active (`REFILL_MAX ≠ 0`, an aligned word that is not `c`'s `STATE` word), and the core's `CONSUMED` word is `0`.
+So `set_thread_state c Running` only writes the state word, and `finish` resumes `c`. -/
+structure CurScRun (s : BS) (c sc : U64) : Prop where
   sc0 : sc ≠ 0#u64
   rmax : bL.rmax s sc ≠ 0#u64
   maxne : maxA sc ≠ stA c
   maxal : Aligned (maxA sc)
+  cons : bL.mem s (bL.nodeA s layout.node.CONSUMED) = 0#u64
+
+/-- **The target SchedContext `p` and the context's words at `s`** (module docstring): `p` has no thread and a placed window of `2 ^ sb` bytes with room for two refills; the window contains none of the words
+`RunCtx` and the thread-state/scheduling words read (the thread's `STATE`, `SC`, `IN_QUEUES`, yield words, the node's words, the current SC's `REFILL_MAX` word). -/
+structure CfgTgt (T : Set U64) (s : BS) (c sc p : U64) (sb : Nat) : Prop extends CurScRun s c sc where
   null : bL.mem s (scTcbA p) = 0#u64
   tcbne : scTcbA p ≠ stA c
   tcbal : Aligned (scTcbA p)
@@ -61,7 +66,6 @@ structure CfgTgt (T : Set U64) (s : BS) (c sc p : U64) (sb : Nat) : Prop where
   nodeOut : ∀ o : U64, o.val < 4288 → Outside (bL.nodeAt s (bL.cpu s) o) p sb
   yieldOut : Outside (yieldA c) p sb
   footOut : ∀ b, RcFoot bst c s b → Outside b p sb
-  cons : bL.mem s (bL.nodeA s layout.node.CONSUMED) = 0#u64
 
 
 /-- **`dispatch_syscall` of the round-robin null-thread `ConfigureFlags`** (module docstring). -/

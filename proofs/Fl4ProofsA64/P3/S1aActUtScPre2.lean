@@ -8,8 +8,6 @@ P3 (aarch64, Wave 36 slot 3, for slot 1's main-line step 3): **four evaluations 
 * `sc_stsRestart`: `set_thread_state` of the root thread to `Restart` is the write of its `STATE` word.
 * `sc_capRestart`: after that write, root slot `53` still holds the Untyped cap.
 
-**Copied body** (approved exception): `sc_stsRestart` repeats, at the entry state, the local `have sts` of `ut_exitSc` (S1aActUtExitSc). Cleanup when that file is next changed or split: make `sts` a named lemma and have `sc_stsRestart` call it.
-
 Premises: none. No [S]/[J]/[W]/[V?]. New file only.
 -/
 
@@ -112,33 +110,9 @@ theorem sc_stsRestart :
   have nmax : maxA (bwv SCb) ≠ stA RT := fun e => by
     rw [stA_eq] at e
     exact out_ne_field (q0.omega _ inmax) hcT ht (by simp) (congrArg UScalar.val e.symm)
-  have aS : Aligned (stA RT) := by rw [stA_eq]; exact field_aligned ht (by simp) (by simp)
-  have nodes : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
-      bL.mem (bL.wr s (stA RT) sched.TS_RESTART)
-          (bL.nodeAt (bL.wr s (stA RT) sched.TS_RESTART) (bL.cpu (bL.wr s (stA RT) sched.TS_RESTART)) o) =
-        bL.mem s (bL.nodeAt s (bL.cpu s) o) := fun o h1 h2 => by
-    have e1 : bL.nodeAt (bL.wr s (stA RT) sched.TS_RESTART) (bL.cpu (bL.wr s (stA RT) sched.TS_RESTART)) o =
-        bL.nodeAt s (bL.cpu s) o := by
-      rw [show bL.cpu (bL.wr s (stA RT) sched.TS_RESTART) = bL.cpu s by simp]
-      exact nodeAt_of_ksb (by simp) _ _
-    rw [e1]
-    refine LawfulStore.mem_wr_off aS (nodeAt_aligned np h1 h2) (fun e => ?_)
-    rw [stA_eq] at e
-    exact node_ne_field np h1 hcT ht (by simp) e
-  have fld : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 →
-      bL.mem (bL.wr s (stA RT) sched.TS_RESTART) (wa RT K) = bL.mem s (wa RT K) := fun K k2 k3 k4 =>
-    LawfulStore.mem_wr_off aS (field_aligned ht k2 k3) (by
-      rw [stA_eq]; exact field_ne ht ht k2 (by simp) (fun _ => by simpa using k4))
-  refine sched.set_thread_state.curRun (c := bwv SCb) ?_ ?_ (Or.inr rfl) (LawfulStore.mem_wr_on aS) ?_ ?_ ?_ ?_
-  · exact (nodes layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans cur
-  · exact (nodes layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).trans act0
-  · exact (fld 3464#u64 (by simp) (by simp) (by simp)).trans sc0
-  · intro e
-    have := congrArg UScalar.val e
-    rw [vSC] at this
-    simp at this
-  · exact (LawfulStore.mem_wr_off aS amax nmax).trans_ne max0
-  · rw [inqA, fld 3592#u64 (by simp) (by simp) (by simp), inq0]; simp
+  obtain ⟨r1, e1, h1⟩ := spec_ex_rr (sts_cur (st := bst) (s := s) (c := bwv RTb) (sc := bwv SCb) np hcT ht cur act0 sc0 inq0
+    ut_scb_ne0 max0 nmax amax (Or.inr rfl))
+  rw [e1, h1]
 
 /-- After that write, root slot `53` still holds the Untyped cap. -/
 theorem sc_capRestart :
