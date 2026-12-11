@@ -353,7 +353,7 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have rq : Q255Words (st := bst) y (bL.cpu y) p.r := by
     refine ReadyQueues.q255_words (einv.ready _ einv.cur) ?_
     rw [ecp, Function.update_self, Function.update_self, curx]
-  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, ⟨b, a', hsys⟩, rrun, einqr, rq⟩
+  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, ⟨b, a', hsys⟩, rrun, einqr, rq⟩ -- audit:anon-ok
 
 /-- **`ClockStill` along the main line** (the leaf of the step 4 → 7 segment): the arch state `a` of every entry of the segment is the same one, and the clock it reads is the core's `CUR_TIME` word, which no step of the segment writes. -/
 theorem ClockStill.of_curTime {a : WA} {s s' : BS} (h : ClockStill (st := bst) AR1 a s) (e : bL.curTime s' = bL.curTime s) :

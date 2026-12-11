@@ -7,6 +7,8 @@ P3 (aarch64, W36 slot 5): **`main_run_7`: the seven-step main line** (`main_run_
 `MainRun7Post` = `MainRun6Post … ∧` the run and exit state `y` of step 7, `RunCtx0` and `MainEnd` of the new thread, the `syscall` equation that pins `y`
 from `z`, and the root thread at `y` (`Running`, queued, alone in the priority-255 ready queue). The proof is `main_run_67_of` on the step-5 exit facts of
 `MainRun6Post`; its step-6 exit is `z` (`syscall` is a function).
+How to read it: seven steps under the run relation, each taken from the initial clock (every step's `syscall` equation starts from the same arch state `a`; the clock is tied across steps by `ClockStill`).
+Values particular to this instance: `n0 = Wit2.ar1_plat.ipa`, `mcp = 255`, `KLv = fun _ => 1`.
 Premises: those of `main_run_6`: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S]. New file only.
 -/
 
@@ -38,7 +40,8 @@ def MainRun7Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
 
 variable {r mt sl : U64} {uw : U64 → U64}
 
-/-- **The seven-step main line** (module docstring). -/
+/-- **The seven-step main line**: seven steps under the run relation, each taken from the initial clock; `n0 = Wit2.ar1_plat.ipa`, `mcp = 255`,
+`KLv = fun _ => 1` (module docstring). -/
 theorem main_run_7 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (a : WA)
