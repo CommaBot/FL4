@@ -6,8 +6,8 @@ P3 (aarch64, W36 slot 4): **carrying the `Main8` facts over one step** (`Main8Ca
 
 `Main8Carry H p y` is the part of `Main8` that the entries from step 5 on do not change: `MainOld`, the words of the TCB `t` that are not its
 state, queue or register words, the root thread's domain and bound-notification words, and root slots 53, 1001, 1002. A step with exit `y'`
-that keeps the words `Pin8 p y` (`KeepW`), the kernel base and the core, and holds the changing words of `MainOld` (`MainChgOld`),
-carries all of it. Each step then only owes `KeepW … (Pin8 p y)`: from its write set (`KeepW.of_writes`), and by value for a word it
+that keeps the words `Pin8 p y` (`KeepW`), the kernel base and the core carries all of it, with the priority-255 queue head read at `y'`
+(`t`'s `FAULT_TYPE`, which step 6 rewrites, is not part of it). Each step then only owes `KeepW … (Pin8 p y)`: from its write set (`KeepW.of_writes`), and by value for a word it
 rewrites with the same value.
 Premises: hypotheses only. No [S]/[J]. New file only.
 -/
@@ -22,9 +22,9 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
-/-- The offsets in the TCB `t` that `Main8Carry` reads: slot 0 and slot 2 (cap words), domain, prio, flags, SC, yield, affinity, fault type. -/
+/-- The offsets in the TCB `t` that `Main8Carry` reads: slot 0 and slot 2 (cap words), domain, prio, flags, SC, yield, affinity. -/
 def TOff8 (o : Nat) : Prop :=
-  o = 0 ∨ o = 8 ∨ o = 64 ∨ o = 72 ∨ o = 3376 ∨ o = 3432 ∨ o = 3448 ∨ o = 3456 ∨ o = 3464 ∨ o = 3472 ∨ o = 3520
+  o = 0 ∨ o = 8 ∨ o = 64 ∨ o = 72 ∨ o = 3432 ∨ o = 3448 ∨ o = 3456 ∨ o = 3464 ∨ o = 3472 ∨ o = 3520
 
 /-- The offsets in the root CNode that `Main8Carry` reads beyond `MainOld`: slot 53 (cap and `NEXT` words), slots 1001 and 1002 (cap words). -/
 def COff8 (o : Nat) : Prop :=
@@ -33,7 +33,7 @@ def COff8 (o : Nat) : Prop :=
 /-- **The pinned words** of `Main8Carry`. -/
 def Pin8 (p : MainP) (y : BS) (b : U64) : Prop :=
   MainPinOld p y b ∨ (∃ o, TOff8 o ∧ b.val = p.t.val + o) ∨ (b.val = p.r.val + 3432 ∨ b.val = p.r.val + 3368) ∨
-    ∃ o, COff8 o ∧ b.val = p.cn.val + o
+    (∃ o, COff8 o ∧ b.val = p.cn.val + o) ∨ b.val = p.cn.val + 88 ∨ b.val = p.cn.val + 120 ∨ b.val = p.sc.val + 24
 
 /-- **The facts of `Main8` that steps after step 5 do not change.** -/
 structure Main8Carry (H : Heap) (p : MainP) (y : BS) : Prop where
@@ -44,7 +44,6 @@ structure Main8Carry (H : Heap) (p : MainP) (y : BS) : Prop where
   tDom : bL.mem y (domA p.t) = p.dom
   tYield : bL.mem y (yieldA p.t) = 0#u64
   tFlags : bL.mem y (wa p.t 3456#u64) = 0#u64
-  tFault : bL.mem y (faultA p.t) = 0#u64
   tCn : capA bst y (slotIdx p.t 0#u64) = .CNode p.cp p.crg p.cg p.cd
   tNoBuf : capA bst y (slotIdx p.t 2#u64) = .Null
   rDom : bL.mem y (domA p.r) = p.dom
@@ -54,21 +53,41 @@ structure Main8Carry (H : Heap) (p : MainP) (y : BS) : Prop where
   nx53 : nxA bst y (mainSlot p.cn 53#u64) = mainSlot p.cn 1001#u64
   slFree : capA bst y (mainSlot p.cn 1002#u64) = .Null
 
-/-- **`Main8Carry` along a step** (module docstring). -/
-theorem Main8Carry.of_keep {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} (c : Main8Carry H p y)
+/-- **`Main8Carry` along a step** (module docstring); the queue head `q` at `y'` is the only changing value. -/
+theorem Main8Carry.of_keep {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} {q : U64} (c : Main8Carry H p y)
     (k : KeepW bst y y' (Pin8 p y)) (hk : bL.ksb y' = bL.ksb y) (hc : bL.cpu y' = bL.cpu y)
-    (hN : NodePlaced bst T y (bL.cpu y)) (fit : MainFit p) (ht : TcbAddr p.t) (chg : MainChgOld p y') : Main8Carry H p y' := by
+    (hN : NodePlaced bst T y (bL.cpu y)) (fit : MainFit p) (ht : TcbAddr p.t) (hsc : p.sc.val + 128 ≤ 2 ^ 64)
+    (hq : (bL.rqQ y' (bL.cpu y') 255#u64).head = q) : Main8Carry H (p.withV { p.vals with vQ255 := q }) y' := by
   have c8 := c.old.cnAl
+  have s8 := c.old.scAl
   have cf := fit.cnFit
   have tf := ht.fits
   have ta : p.t.val % 4096 = 0 := by simpa using ht.align
   have rf := fit.tr.fits
   have ra : p.r.val % 4096 = 0 := by simpa using fit.tr.align
-  have old : MainOld H p y' := by
+  have nxw : ∀ (K : U64) (o : Nat), K.val < 8192 → 32 * K.val + 24 = o → (o = 88 ∨ o = 120) →
+      bL.mem y' (wa (mainSlot p.cn K) 24#u64) = bL.mem y (wa (mainSlot p.cn K) 24#u64) := by
+    intro K o hK e ho
+    have v : (mainSlot p.cn K).val = p.cn.val + 32 * K.val := mainSlot_val (by omega) (by omega)
+    have e24 : (24#u64 : U64).val = 24 := rfl
+    have v24 : (wa (mainSlot p.cn K) 24#u64).val = p.cn.val + o := by rw [waV (by rw [v]; omega), v, e24]; omega
+    refine k _ (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inr (Or.inr ?_))))
+    omega
+  have sct : bL.mem y' (scTcbA p.sc) = bL.mem y (scTcbA p.sc) := by
+    have e24 : layout.sc.TCB.val = 24 := by simp [layout.sc.TCB]
+    have v : (scTcbA p.sc).val = p.sc.val + 24 := by unfold scTcbA; rw [waV (by rw [e24]; omega), e24]
+    exact k _ (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr v))))))
+  have e2 : (2#u64 : U64).val = 2 := by simp
+  have e3 : (3#u64 : U64).val = 3 := by simp
+  have old : MainOld H (p.withV { p.vals with vQ255 := q }) y' := by
     have w : WritesIn bst y y' (fun b => ¬ MainPinOld p y b) :=
       ⟨hk, hc, fun b ab hn => k b ab (Or.inl (Classical.not_not.1 hn))⟩
-    have h := MainOld.of_writes (H' := H) (v := p.vals) (c.old) w (fun _ _ hn => hn) hN fit (fun _ h => h) chg
-    exact h
+    refine MainOld.of_writes (H' := H) (v := { p.vals with vQ255 := q }) c.old w (fun _ _ hn => hn) hN fit (fun _ h => h) ?_
+    exact
+      { nxCn := (nxw 2#u64 88 (by omega) (by omega) (Or.inl rfl)).trans c.old.nxCn
+        nxVs := (nxw 3#u64 120 (by omega) (by omega) (Or.inr rfl)).trans c.old.nxVs
+        scTcb := sct.trans c.old.scTcb
+        q255 := hq }
   have tw : ∀ (K : U64) (o : Nat), K.val = o → o % 8 = 0 → o < 4096 → TOff8 o → bL.mem y' (wa p.t K) = bL.mem y (wa p.t K) := by
     intro K o e h8 hl hp
     have ev : (wa p.t K).val = p.t.val + o := by rw [waV (by omega), e]
@@ -78,7 +97,7 @@ theorem Main8Carry.of_keep {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} (c :
     have ev : (wa p.r K).val = p.r.val + o := by rw [waV (by omega), e]
     exact k _ (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inl (by omega))))
   have cw : ∀ (b : U64) (o : Nat), b.val = p.cn.val + o → o % 8 = 0 → COff8 o → bL.mem y' b = bL.mem y b :=
-    fun b o e h8 hp => k b (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inr ⟨o, hp, e⟩)))
+    fun b o e h8 hp => k b (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inr (Or.inl ⟨o, hp, e⟩))))
   have sv : ∀ (K : U64), K.val < 8192 → (mainSlot p.cn K).val = p.cn.val + 32 * K.val := fun K hK =>
     mainSlot_val (by omega) (by omega)
   have s8 : ∀ (K : U64), K.val < 8192 → (wa (mainSlot p.cn K) 8#u64).val = p.cn.val + 32 * K.val + 8 := fun K hK => by
@@ -111,7 +130,6 @@ theorem Main8Carry.of_keep {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} (c :
       tDom := (tw 3432#u64 3432 (by simp) (by omega) (by omega) (by unfold TOff8; omega)).trans c.tDom
       tYield := (tw 3472#u64 3472 (by simp) (by omega) (by omega) (by unfold TOff8; omega)).trans c.tYield
       tFlags := (tw 3456#u64 3456 (by simp) (by omega) (by omega) (by unfold TOff8; omega)).trans c.tFlags
-      tFault := (tw 3376#u64 3376 (by simp) (by omega) (by omega) (by unfold TOff8; omega)).trans c.tFault
       tCn := (tcap 0#u64 0 (by simp) (Or.inl rfl)).trans c.tCn
       tNoBuf := (tcap 2#u64 2 (by simp) (Or.inr rfl)).trans c.tNoBuf
       rDom := (rw' 3432#u64 3432 (by simp) (Or.inl rfl)).trans c.rDom
