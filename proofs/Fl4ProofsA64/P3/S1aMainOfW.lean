@@ -88,7 +88,7 @@ abbrev MainPinSc (p : MainP) (b : U64) : Prop :=
 
 /-- **The pinned words of `MainOld` but the new SC's**: the root SC's window, three root-TCB words, the idle TCB's `MCP`, the root-CNode slots `0 1 2 3 1000`, three node words and the two kernel-state words. -/
 abbrev MainPinNoSc (p : MainP) (y : BS) (b : U64) : Prop :=
-  (p.rsc.val ≤ b.val ∧ b.val < p.rsc.val + 128) ∨
+  (p.rsc.val ≤ b.val ∧ b.val < p.rsc.val + 128 ∧ b.val ≠ p.rsc.val + 8) ∨
   b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520 ∨
   b.val = p.idl.val + 3440 ∨
   (∃ k : Nat, (k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 1000) ∧
@@ -186,9 +186,9 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   have sK : ∀ (b : U64) (n : Nat), b.val = p.sc.val + n → n % 8 = 0 → n < 128 → n ≠ 24 →
       bL.mem y' b = bL.mem y b := fun b n e h8 hl hn =>
     kp b (by omega) (Or.inl ⟨by omega, by omega, by omega⟩)
-  have rsK : ∀ (b : U64) (n : Nat), b.val = p.rsc.val + n → n % 8 = 0 → n < 128 →
-      bL.mem y' b = bL.mem y b := fun b n e h8 hl =>
-    kp b (by omega) (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  have rsK : ∀ (b : U64) (n : Nat), b.val = p.rsc.val + n → n % 8 = 0 → n < 128 → n ≠ 8 →
+      bL.mem y' b = bL.mem y b := fun b n e h8 hl hn =>
+    kp b (by omega) (Or.inr (Or.inl ⟨by omega, by omega, by omega⟩))
   have rK : ∀ b : U64, (b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520) →
       b.val % 8 = 0 → bL.mem y' b = bL.mem y b := fun b h h8 =>
     kp b h8 (Or.inr (Or.inr (by rcases h with h | h | h <;> simp [h])))
@@ -218,8 +218,8 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   -- address values
   have sw : ∀ K : U64, K.val % 8 = 0 → K.val < 128 → K.val ≠ 24 → bL.mem y' (wa p.sc K) = bL.mem y (wa p.sc K) :=
     fun K h8 hl hn => sK _ K.val (waV (by omega)) h8 hl hn
-  have rsw : ∀ K : U64, K.val % 8 = 0 → K.val < 128 → bL.mem y' (wa p.rsc K) = bL.mem y (wa p.rsc K) :=
-    fun K h8 hl => rsK _ K.val (waV (by omega)) h8 hl
+  have rsw : ∀ K : U64, K.val % 8 = 0 → K.val < 128 → K.val ≠ 8 → bL.mem y' (wa p.rsc K) = bL.mem y (wa p.rsc K) :=
+    fun K h8 hl hn => rsK _ K.val (waV (by omega)) h8 hl hn
   have capK : ∀ k : U64, (k.val = 0 ∨ k.val = 1 ∨ k.val = 2 ∨ k.val = 3 ∨ k.val = 1000) →
       capA bst y' (mainSlot p.cn k) = capA bst y (mainSlot p.cn k) := fun k hk' => by
     have e := mainSlot_val (cn := p.cn) (k := k) (by omega) (by omega)
@@ -236,8 +236,8 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
       bL.mem y' e = bL.mem y e := fun i hi' e he => by
     have ev := rtA_raA_val (sc := p.rsc) (i := i) r8 frsc hi'
     rcases he with rfl | rfl
-    · exact rsK _ (96 + i.val * 16) (by omega) (by omega) (by omega)
-    · exact rsK _ (104 + i.val * 16) (by omega) (by omega) (by omega)
+    · exact rsK _ (96 + i.val * 16) (by omega) (by omega) (by omega) (by omega)
+    · exact rsK _ (104 + i.val * 16) (by omega) (by omega) (by omega) (by omega)
   have hrt : ∀ K : U64, K.val % 8 = 0 → (K.val = 3440 ∨ K.val = 3448 ∨ K.val = 3520) →
       bL.mem y' (wa p.r K) = bL.mem y (wa p.r K) := fun K h8 h => by
     have e : (wa p.r K).val = p.r.val + K.val := waV (by omega)
@@ -273,10 +273,10 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   · exact (sw _ (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL])).trans inv.scTail
   · exact ⟨(rt 0#u64 (by simp) _ (Or.inl rfl)).trans inv.scR0.1, (rt 0#u64 (by simp) _ (Or.inr rfl)).trans inv.scR0.2⟩
   · exact ⟨(rt 1#u64 (by simp) _ (Or.inl rfl)).trans inv.scR1.1, (rt 1#u64 (by simp) _ (Or.inr rfl)).trans inv.scR1.2⟩
-  · exact (rsw _ (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX])).trans inv.rscMax
-  · exact (rsw _ (by simp [layout.sc.REFILL_HEAD]) (by simp [layout.sc.REFILL_HEAD])).trans inv.rscHead
-  · exact (rsw _ (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL])).trans inv.rscTail
-  · exact (rsw _ (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD])).trans inv.rscPeriod
+  · exact (rsw _ (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX])).trans inv.rscMax
+  · exact (rsw _ (by simp [layout.sc.REFILL_HEAD]) (by simp [layout.sc.REFILL_HEAD]) (by simp [layout.sc.REFILL_HEAD])).trans inv.rscHead
+  · exact (rsw _ (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL])).trans inv.rscTail
+  · exact (rsw _ (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD])).trans inv.rscPeriod
   · exact ⟨(rts p.hi (by have := inv.rscHi2; omega) _ (Or.inl rfl)).trans inv.rscRh.1,
       (rts p.hi (by have := inv.rscHi2; omega) _ (Or.inr rfl)).trans inv.rscRh.2⟩
   · exact ⟨(rts p.ti (by have := inv.rscTi2; omega) _ (Or.inl rfl)).trans inv.rscRt.1,
