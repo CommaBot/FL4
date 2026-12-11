@@ -1,4 +1,3 @@
-import Fl4ProofsA64.P3.S1aActUtRtDec
 import Fl4ProofsA64.P3.S1aActUtPreRet
 
 /-!

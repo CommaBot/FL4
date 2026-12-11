@@ -43,9 +43,9 @@ theorem lookup_extra_caps_congr {S : Type _} {st : machine.Store S} (s : S) (c b
     (h : i.extra_caps = j.extra_caps) : ipc.lookup_extra_caps st s c buf i = ipc.lookup_extra_caps st s c buf j := by
   unfold ipc.lookup_extra_caps; rw [h]
 
-/-- **The entry reads of the Retype of a Thread** (module docstring; the slot indices are the step's parameters `cf`). -/
-theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s)
-    (M : TcbMsg s c cn ib UT nfi cf) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) :
+/-- **The entry reads of the Retype**, for any type. -/
+theorem _root_.Fl4ProofsA64.P3.rt_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi nt us : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s)
+    (M : RtMsg s c cn ib UT nfi nt us cf) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) :
     obj.Tcb.reg bst c s layout.reg.CAP = ok cf.k ∧
     cspace.lookup_slot bst s c cf.k = ok (.Ok { slot := tcbSrc cn cf, bits_left := 0#u64 }) ∧
     obj.Slot.cap bst (tcbSrc cn cf) s = ok (.Untyped UT cf.sb nfi false) ∧
@@ -73,6 +73,18 @@ theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} {cf : Tcb3C
   · rw [capA_eq]; exact congrArg ok M.capUT
   · rw [lookup_extra_caps_congr (st := bst) s c ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } rfl]
     exact rc_extraCaps R ne hcn cf.xlt hx M.w122
+
+/-- **The entry reads of the Retype of a Thread** (module docstring; the slot indices are the step's parameters `cf`): `rt_lookups` at `X2 = 1`, `X3 = 0`. -/
+theorem tcb_lookups {T : Set U64} {s : BS} {c sc cn ib UT nfi : U64} {cf : Tcb3Cfg} (R : RunCtx bst T c sc cn ib s)
+    (M : TcbMsg s c cn ib UT nfi cf) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) :
+    obj.Tcb.reg bst c s layout.reg.CAP = ok cf.k ∧
+    cspace.lookup_slot bst s c cf.k = ok (.Ok { slot := tcbSrc cn cf, bits_left := 0#u64 }) ∧
+    obj.Slot.cap bst (tcbSrc cn cf) s = ok (.Untyped UT cf.sb nfi false) ∧
+    msg.msg_info bst s c = ok { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } ∧
+    msg.lookup_ipc_buffer bst s false c = ok ib ∧
+    ipc.lookup_extra_caps bst s c ib { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } =
+      ok (.Ok (rcExtra (tcbExt cn cf))) :=
+  rt_lookups R M hcn
 end
 
 end Fl4ProofsA64.P3.Wit
