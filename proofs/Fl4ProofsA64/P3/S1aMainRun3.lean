@@ -38,7 +38,9 @@ theorem main_run_3 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (ha : bL.mem (rcPre s4 c) (raA sc hi) = amt)
     (hbud : BudArchOK a (rcPre s4 c) (fun mb => (bL.mem (rcPre s4 c) (bL.nodeA (rcPre s4 c) layout.node.CONSUMED)).val ≤ amt.val ∧
       mb.val ≤ amt.val - (bL.mem (rcPre s4 c) (bL.nodeA (rcPre s4 c) layout.node.CONSUMED)).val))
-    (KT : KTab AR1 Kt KLv) (SC3 : CurScRun (rcPre s4 c) c sc) :
+    (KT : KTab AR1 Kt KLv) (SC3 : CurScRun (rcPre s4 c) c sc)
+    (Gm : TcbGeom (rcPre s4 c) g1.H c sc cn t (nxA bst (bL.wr (rcPre s4 c) (stA c) sched.TS_RESTART) (tcbSrc cn)))
+    (hex : extra = rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64))) (hsl : slot = tcbSrc cn) :
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g' y ∧
       S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te Kt g'.U g'.Lv Re g'.bits KLv n0 ia ie K g'.Ty y ∧
@@ -50,7 +52,7 @@ theorem main_run_3 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have E2 := (S1aEntryState.userVcpu E1 uv).1
   obtain ⟨g', y, a', k, hsys, hwr, hR, hpost⟩ := hyp (g := g1) (extra := extra) (slot := slot) (T := g1.H.tcbs) (c := c) (sc := sc)
     (cn := cn) (ib := ib) (UT := UT) (nfi := nfi) (t := t) (hi := hi) (amt := amt) (s := s4) (a := a)
-    E2 R rfl hcn M G clk hhd ha hbud KT SC3
+    E2 R rfl hcn M G clk hhd ha hbud KT SC3 Gm hex hsl
   exact ⟨g', y, a', S1aRunG.next prev ni hW w hP u uv k, S1aStepG.exit Wit2.ar1_total E2 k, hsys, hwr, hR, hpost⟩
 
 /-- **The obligation: `MainInv` at the exit of step 3** (the statement of `main_inv_3`, left as a `Prop` as `Step3Stmt` is; the proof is S4's next piece).
