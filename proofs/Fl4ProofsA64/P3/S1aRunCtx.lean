@@ -27,8 +27,8 @@ section
 
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
-/-- **The per-step context** (module docstring). -/
-structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc cn ib : U64) (s : S) : Prop where
+/-- **The per-step context without the IPC buffer** (module docstring): everything `RunCtx` says except the buffer's two fields. The thread that becomes current after a `Yield` has no IPC buffer, so the end of the run is a `RunCtx0`. -/
+structure RunCtx0 (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc cn : U64) (s : S) : Prop where
   inT : c ∈ T
   taddr : TcbAddr c
   cur : L.curW s = c
@@ -39,14 +39,18 @@ structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc
   scw : L.mem s (scA c) = sc
   inq : L.mem s (inqA c) = 0#u64
   cnode : capA st s (slotIdx c 0#u64) = .CNode cn 13#u64 51#u64 0#u64
-  ibv : ∃ iv : U64, L.mem s (core.num.U64.wrapping_add c 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64
-  ibcap : capA st s (slotIdx c 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64
   placed : NodePlaced st T s (L.cpu s)
   csc : L.cscW s = sc
   act : L.actionW s = 0#u64
   repr : L.mem s (L.nodeA s layout.node.REPROGRAM) = 0#u64
   tmin : L.mem s (L.nodeA s layout.node.TIMER_MIN) = 0#u64
   rhd : L.mem s (L.nodeA s layout.node.RELEASE_HEAD) = 0#u64
+
+/-- **The per-step context** (module docstring): `RunCtx0` and the IPC buffer (the TCB's buffer word and slot 2). -/
+structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc cn ib : U64) (s : S) extends
+    RunCtx0 st T c sc cn s : Prop where
+  ibv : ∃ iv : U64, L.mem s (core.num.U64.wrapping_add c 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64
+  ibcap : capA st s (slotIdx c 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64
 
 /-- **A round-robin SchedContext with a ready head** (module docstring). -/
 structure RRSc (st : machine.Store S) [L : LawfulStore st] (s : S) (sc now : U64) : Prop where
