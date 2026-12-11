@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aActUtEnd
 import Fl4ProofsA64.P1.S1aActUtPlaceN
 import Fl4ProofsA64.P1.S1aActUtInvRun
 import Fl4ProofsA64.P1.S1aActUtRtG1
+import Fl4ProofsA64.P1.S1aActUtRtG2C
 
 /-!
 P1 (aarch64, Wave 36 slot 1): **the dispatch over the object types a Retype may create** (`RtFam`).
@@ -41,12 +42,12 @@ theorem S1aRtEnd.sysPlace_fam (hd : dev = false) :
     SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot :=
   hnt.elim (fun h => E.rt.sysPlace_nt h rfl hd D.ch.col.«case».slot E.sys)
     (fun h => h.elim (fun h => E.rt.sysPlace_sc h.1 rfl hd D.ch.col.«case».slot E.sys h.2)
-      (fun h => by sorry))  -- TODO(RtG2B `sysPlace_tcb`)
+      (fun h => E.rt.sysPlace_tcb h.1 rfl hd D.ch.col.«case».slot E.sys h.2.1))
 
 /-- **[J] `RunVcpuInv` over the grown heap, for a creatable type.** -/
 theorem S1aRtEnd.rvi_fam (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q :=
   hnt.elim (fun h => E.rvi D (E.rt.tcbs_en h.en rfl) hRV)
-    (fun h => h.elim (fun h => E.rvi D (E.rt.tcbs_sc h.1 rfl) hRV) (fun h => by sorry))  -- TODO(RtG2B `rvi_tcb`)
+    (fun h => h.elim (fun h => E.rvi D (E.rt.tcbs_sc h.1 rfl) hRV) (fun h => E.rvi_tcb D h.1 (fun j hj => (h.2.2 j hj).2) hRV))
 
 /-- **The TCBs of the start heap are TCBs of the grown heap.** -/
 theorem S1aRtEnd.tcbs_sub : H.tcbs ⊆ H'.tcbs := fun t ht => by
@@ -77,6 +78,6 @@ theorem S1aRtEnd.chainD_fam (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
     S1aChainD st ar H' Cs (s1aRtSlots OS1 dev nt us aligned win) Vc Uq Ub Pt Pp Tb
       (HvRt st (s1aRtSlots OS1 dev nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty q :=
   hnt.elim (fun h => E.chainD hA KT D0 masks hsp hfresh run h.en)
-    (fun h => h.elim (fun h => E.chainD_sc hA KT D0 masks hsp hfresh run h.1) (fun h => by sorry))  -- TODO(RtG2C `chainD_tcb`)
+    (fun h => h.elim (fun h => E.chainD_sc hA KT D0 masks hsp hfresh run h.1) (fun h => E.chainD_tcb hA KT D0 masks hsp hfresh run h.1 h.2.1 h.2.2))
 
 end Fl4ProofsA64.P1.W7.R.ST
