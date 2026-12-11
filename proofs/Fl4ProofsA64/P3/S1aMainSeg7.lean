@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P3.S1aMainSeam67
 import Fl4ProofsA64.P3.S1aMainStep7
 import Fl4ProofsA64.P3.S1aMainFrame7
+import Fl4ProofsA64.P1.S1aBlkScq
 
 /-!
 P3 (aarch64, W36 slot 2): **step 7 of the main line** (**`main_step7`**): from the exit `z` of step 6 with `Main7`, the user step (nothing written but the entry prefix's `FAULT_IP`) and the root `Yield` extend the run, and
@@ -73,7 +74,7 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   -- a word off the written one is the same
   have kx : ∀ b : U64, Aligned b → (b.val < p.r.val + 528 ∨ p.r.val + 536 ≤ b.val) → bL.mem x b = bL.mem z b := fun b ab hb => by
     rw [hx]
-    exact bL.mem_wr_ne haF ab (fun e => by have := congrArg UScalar.val e; omega)
+    exact bL.mem_wr_ne haF ab (fun e => by omega)
   have hk : bL.ksb x = bL.ksb z := by rw [hx]; exact LawfulStore.ksb_wr _ _ _
   have hc : bL.cpu x = bL.cpu z := by rw [hx]; exact LawfulStore.cpu_wr _ _ _
   have hN := sq.nodes _ sq.cur
@@ -81,8 +82,8 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → bL.mem x (bL.nodeA x o) = bL.mem z (bL.nodeA z o) := fun o ho h8 => by
     have e : bL.nodeA x o = bL.nodeA z o := by unfold LawfulStore.nodeA; rw [hc, nodeAt_of_ksb hk]
     rw [e]
-    have hn := nodeAt_out hN ho R.inT
-    exact kx _ (nodeAt_aligned hN ho h8) (by unfold LawfulStore.nodeA at hn ⊢; omega)
+    have hn : (bL.nodeA z o).val < p.r.val ∨ p.r.val + 2 ^ 12 ≤ (bL.nodeA z o).val := nodeAt_out hN ho R.inT
+    exact kx _ (nodeAt_aligned hN ho h8) (by omega)
   -- the words of `Ω`
   have inW : ∀ b ∈ g1.H.omega, bL.mem x b = bL.mem z b := fun b hb => by
     have ho := sq.omega b hb
@@ -220,8 +221,9 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have xtr : bL.rperiod x p.sc = 0#u64 :=
     (wS layout.sc.PERIOD _ rfl (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD])).trans m.scPeriod
   have xtact : bL.rmax x p.sc ≠ 0#u64 := by
+    have h := (wS layout.sc.REFILL_MAX _ rfl (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX])).trans m.scMax
     show bL.mem x (maxA p.sc) ≠ 0#u64
-    rw [wS layout.sc.REFILL_MAX _ rfl (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX]), m.scMax]; decide
+    intro e; apply absurd (h.symm.trans e); decide
   -- the root SC and the new SC are disjoint objects
   have h128 : ∀ c ∈ g1.H.scs, 128 ≤ 2 ^ g1.H.scBits c := fun c hc => by
     have h7 := (hO.sc c hc).2
@@ -267,8 +269,8 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     · have ho := (sqx.omega _ hdo).2.2 _ sqx.cur
       have ev := congrArg UScalar.val e
       unfold LawfulStore.nodeA at ev
-      rw [hnodeV _ (by simp [layout.node.CONSUMED])] at ev
-      simp [layout.node.CONSUMED] at ev
+      have c40 : layout.node.CONSUMED.val = 40 := by simp [layout.node.CONSUMED]
+      rw [hnodeV _ (by omega), c40] at ev
       omega
     · have ev := congrArg UScalar.val e
       rw [waL p.rsc layout.sc.CONSUMED 8 (by simp [layout.sc.CONSUMED]) (by omega)] at ev
@@ -291,7 +293,7 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have hqx : SchedQueuesInv bst g1.H.tcbs g1.Cs g1.H.omega g1.H x Q Rq := sqx
   have tne : p.t ≠ p.r := fun e => M.trne (congrArg UScalar.val e)
   obtain ⟨b, y, a', step, hsys, R0, ex, hni, hW⟩ := rc_yield_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0) (ia := ia) (ie := ie)
-    (K := K) (extra := extra) (gslot := gslot) g (T := g1.H.tcbs) (Cs := g1.Cs) (Ω := g1.H.omega) (Sg := g1.H.frame) (Ac := Ac)
+    (K := K) (extra := extra) (gslot := gslot) g1 (T := g1.H.tcbs) (Cs := g1.Cs) (Ω := g1.H.omega) (Sg := g1.H.frame) (Ac := Ac)
     (H := g1.H) (s := usrS4 p.r z [] []) (x := x) (a := a) (Q := Q) (R := Rq) (zo := g1.H.scBits p.rsc) (zt := g1.H.scBits p.sc)
     (osc := p.rsc) (tsc := p.sc) (hi := p.hi) (ti := p.ti) (c := 0#u64) (t := p.t) (cn := p.cn) (ib := ib) (r := p.r)
     (tcn := p.cp) ctxz hx'
