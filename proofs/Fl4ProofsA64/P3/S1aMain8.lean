@@ -6,7 +6,6 @@ P3 (aarch64, W36 slot 4): **the definitions of the exit of entry 8** (`TT`'s `Sy
 
 Source of each `Main8` field, tagged in its docstring: [C] an existing fact at the exit of step 5 / 7 carried over the write sets,
 [V] a value of the step-8 exit, [N] a fact no earlier record states, [L] boot layout.
-Not in the record yet: `t`'s `FAULT_TYPE` word (added when step 6 exports its value).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -57,6 +56,8 @@ structure Main8 (H : Heap) (p : MainP) (y : BS) : Prop where
   tCn : capA bst y (slotIdx p.t 0#u64) = .CNode p.cp p.crg p.cg p.cd
   /-- [N] `t` has no IPC buffer (slot 2) -/
   tNoBuf : capA bst y (slotIdx p.t 2#u64) = .Null
+  /-- [C] `t`'s `FAULT_TYPE` is `NullFault` (written by step 6, `MainRun6Post`) -/
+  tFault : bL.mem y (faultA p.t) = 0#u64
   /-- [N] the root thread's domain -/
   rDom : bL.mem y (domA p.r) = p.dom
   /-- [N] the root thread has no bound notification -/
