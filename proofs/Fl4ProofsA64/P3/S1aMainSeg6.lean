@@ -305,7 +305,7 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have qw : Q255Words (st := bst) z (bL.cpu y) p.t :=
     ReadyQueues.q255_words (sq'.ready _ sq.cur) (by simp)
   rw [nodeAt_of_ksb hk] at z6
-  refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, ?_⟩
+  refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, ?_⟩ -- audit:anon-ok
   · refine z6.trans ?_
     have h := hcons
     unfold LawfulStore.nodeA at h

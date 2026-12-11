@@ -118,7 +118,7 @@ theorem layout3_boot_g {t : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb + 
     exact h
   have dt : (layout.ks.DOMAIN_TIME).val = 16 := by simp [layout.ks.DOMAIN_TIME]
   have cd : (layout.ks.CUR_DOMAIN).val = 8 := by simp [layout.ks.CUR_DOMAIN]
-  exact ⟨D1, D2, I1, I2, ks _ (by omega) (by omega), ks _ (by omega) (by omega)⟩
+  exact ⟨D1, D2, I1, I2, ks _ (by omega) (by omega), ks _ (by omega) (by omega)⟩ -- audit:anon-ok
 
 end g
 
