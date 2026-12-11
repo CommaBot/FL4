@@ -177,7 +177,11 @@ theorem rt_step {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
       S1aRtEnd bst g.H g.Cs g.OS g.Vc Ub1 g.U Ac1 (rcPre s c) ia ie (tcbSrc cn cf) UT cf.sb nfi false
         (rcExtra (tcbExt cn cf)) H' g.OS Ac' (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) q lo hi' t nt us cn cf.d 1#u64 ∧
       WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b) ∧
-      (∃ nfi' : U64, nfi'.val = t.val + 2 ^ sz.val - UT.val ∧ capA bst q (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) := by
+      (∃ nfi' : U64, nfi'.val = t.val + 2 ^ sz.val - UT.val ∧ capA bst q (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) ∧
+      -- `q` is where the decode ends
+      (∃ a1 ad : WA, syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
+        untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
+          (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad)) := by
   have R1 : RunCtx bst g.H.tcbs c sc cn ib (rcPre s c) := R.wrFip _
   obtain ⟨a1, Ac, Ub1, hb, -, D2, hal, Pz2, -, -, -, hU, hC, hRV⟩ := rt_pre E R hcn M clk hhd ha hbud
   have hfoot := rt_foot_out (cf := cf) (t := t) (z := sz) Gm hwk
@@ -210,7 +214,7 @@ theorem rt_step {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
     (by rw [R.cur, R.run]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]) hpre (hhook (hfam q')) esys
   have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV (hhook (hfam q')) (cptr := cf.k) ⟨rfl, rfl⟩ rfl
     (by rw [R1.cur, tcb_reg_eqA, M.cptr]) hdisp hfin
-  exact ⟨y, q', a', H', Ac1, Ub1, Ac', lo, hi', step, esys, Rg, pl, WritesIn.trans wr tail, E1, tail, src⟩ -- audit:anon-ok ∃/∧, no structure
+  exact ⟨y, q', a', H', Ac1, Ub1, Ac', lo, hi', step, esys, Rg, pl, WritesIn.trans wr tail, E1, tail, src, _, _, hbr, hdec⟩ -- audit:anon-ok ∃/∧, no structure
 
 end
 
