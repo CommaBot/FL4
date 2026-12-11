@@ -65,7 +65,7 @@ theorem S1aRtEnd.mono {s : S} {H' : Heap} {OS1 Ac' Ac0 Ub2 : Set U64} {s1 q : S}
 variable (st ar) in
 /-- **The per-run premise of the Untyped Retype entry** [V?]: at the prefix's result `s2` (with the arch state `a2` pinned by `Ca`) and a
 cptr satisfying `Arm`, the lookups succeed on a RAM `Untyped` cap, the decode returns `Ok` to the pinned `q`, with the creation record
-`S1aRtEnd … H' OS1 … q …` over the chain's frame-word bound `Uq` (every user-frame set `Ub` of a chain is below it, `UbFr.subUq`). -/
+`S1aRtEnd … H' OS1 … q …` for every aligned user-frame set `Ub2` of a chain (`S1aCapCol`, `S1aArmCol`, `FrUb st Uq`) (a continuation: the bound `Uq` is only an upper bound; a closed witness proves it from the record over `Uq` by `S1aRtEnd.mono` and `UbFr.subUq`). -/
 def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool) (Arm : S → U64 → Prop) (Ca : A → Prop)
     (H' : Heap) (OS1 : Set U64) (q : S) (aligned nt us win : U64) : Prop :=
@@ -85,8 +85,9 @@ def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
       (cdt.ensure_no_children st s2 r1.slot = ok (.Ok ()) → fi = 0#u64) ∧
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
-      S1aRtEnd st H Cs OS Vc Uq U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
-      RtFam nt p sb
+      (∀ Ub2 : Set U64, (∀ b ∈ Ub2, Aligned b) → S1aCapCol st H OS Ub2 s2 → S1aArmCol st H Cs OS Vc Ub2 s2 → FrUb st Uq OS s2 →
+        S1aRtEnd st H Cs OS Vc Ub2 U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win) ∧
+      RtFam st q aligned nt us win p sb
 
 set_option maxHeartbeats 1500000 in
 /-- **A `Send` / `NBSend` / `Call` of the Untyped Retype, with the grown heap at the exit** (module docstring). -/
@@ -128,7 +129,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
   · obtain ⟨⟨⟨hrv2, harmCa⟩, hsa2, hU2⟩, Pz2⟩ := hQ
     refine syscall.dispatch_syscall.invGen.chainDK2 hA a2 hnum (extra := extra) (slot := slot) (fun call don cptr hc => ?_)
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a', lo, hi, Ac0, Ac', s1, hslot, hlk, hcap, hinfo, hbuf, hex,
-      hlen, hdp, masks, hfresh, hdec, E, ntok⟩ := hRet (harmCa.1 cptr hc) harmCa.2
+      hlen, hdp, masks, hfresh, hdec, hE, ntok⟩ := hRet (harmCa.1 cptr hc) harmCa.2
     have Pz2' : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra r1.slot := hslot ▸ Pz2
     have hdec' : untyped.decode st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) buf extra =
         ok (core.result.Result.Ok (), q, a') := by
@@ -141,7 +142,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
       rw [hdec', WP.spec_ok] at h
       exact h
     rw [← hslot]
-    have E2 := E.mono (UbFr.subUq D2.ch.kc.uf D2.ch.fu fun b hb => hal b (hsub hb))
+    have E2 := hE _ (fun b hb => hal b (hsub hb)) D2.ch.kc D2.ch.col D2.ch.fu
     refine WP.spec_mono (syscall.handle_invocation.untyped.runXG hA KT E2 D2
       (E2.sysPlace_fam D2 ntok rfl) (E2.rvi_fam D2 ntok hrv2) (E2.tcbs_sub D2 ntok) (E2.tcbZero D2 ntok hrv2)
       (E2.chainD_fam hA KT D2 masks D2.ch.col.«case».slot (fun _ => hfresh) hdec' ntok)

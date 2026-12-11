@@ -33,7 +33,7 @@ local notation "SLU" => (bwv (RRb + 32 * 53))
 
 /-- **The Untyped of the SC witness lies in the kernel window**, so `RtFam` holds at type `5`. -/
 theorem rtFam_sc {mt : U64} {uw : U64 → U64} (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) :
-    RtFam 5#u64 (bwv UTb) 20#u64 := by
+    RtFam0 5#u64 (bwv UTb) 20#u64 := by
   have v : (bwv (RRb + 32 * 53)).val = RRb + 32 * 53 := bwv_val (by omega)
   have mem : bwv (RRb + 32 * 53) ∈ w1OS KB IB 1 := Or.inr ⟨53, by norm_num, v⟩
   exact Or.inr ⟨rfl, rtWin_of_utWinCapA ((wit_JU (mn := 5#u64) (mu := 7#u64) (mt := mt) (uw := uw) O hsl hr a).utWin)
