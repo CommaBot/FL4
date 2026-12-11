@@ -80,7 +80,7 @@ theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array
 
 /-- **`MainOld` at `y`** from `MainOld` before the step (`MainOld.of_writes` with `W3`; module docstring). -/
 theorem mainOld_of_w3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64}
-    {T : Set U64} (G : W3Geo p s4 (rcPre s4 p.r)) (fit : MainFit p)
+    {T : Set U64} (G : W3Geo p mainCf s4 (rcPre s4 p.r)) (fit : MainFit p)
     (hN : NodePlaced bst T (rcPre s4 p.r) (bL.cpu (rcPre s4 p.r)))
     (old : MainOld g1.H p (rcPre s4 p.r))
     (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t mainCf g1.H))
@@ -120,7 +120,7 @@ theorem mainOld_of_w3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array ob
 
 /-- **`MainInv` at the exit of main-line step 3** (module docstring): `MainOld` by `MainOld.of_writes`, `MainNew` by `Post3`. -/
 theorem main_inv_3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64}
-    {T : Set U64} (hP : p.AtExit3) (G : W3Geo p s4 (rcPre s4 p.r)) (fit : MainFit p)
+    {T : Set U64} (hP : p.AtExit3) (G : W3Geo p mainCf s4 (rcPre s4 p.r)) (fit : MainFit p)
     (hN : NodePlaced bst T (rcPre s4 p.r) (bL.cpu (rcPre s4 p.r)))
     (old : MainOld g1.H p (rcPre s4 p.r))
     (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t mainCf g1.H))

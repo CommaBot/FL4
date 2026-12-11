@@ -29,11 +29,11 @@ theorem mainFit_boot (t sl : U64) : MainFit (mainBootP t sl) where
 theorem W3Geo.of_post3 {t sl nfi : U64} {s4 y : BS} {g1 g' : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (post : Post3 g1 g' s4 y extra (bwv RTb) (bwv RRb) (bwv UTb) nfi t mainCf) (hnfi : nfi.val = 128)
     (hk : bL.ksb s4 = KB) (hc : bL.cpu s4 = 0#u64) :
-    W3Geo (mainBootP t sl) s4 (rcPre s4 (bwv RTb)) := by
+    W3Geo (mainBootP t sl) mainCf s4 (rcPre s4 (bwv RTb)) := by
   have ha := post.addr
   have hks : bL.ksb (rcPre s4 (bwv RTb)) = bL.ksb s4 := LawfulStore.ksb_wr ..
   have hcs : bL.cpu (rcPre s4 (bwv RTb)) = bL.cpu s4 := LawfulStore.cpu_wr ..
-  refine { hr := rfl, hcn := rfl, hrsc := rfl, hsc := rfl, hidl := ?_, hksb := hks.trans hk, hcpu := hcs.trans hc,
+  refine { hk := rfl, hd := rfl, hr := rfl, hcn := rfl, hrsc := rfl, hsc := rfl, hidl := ?_, hksb := hks.trans hk, hcpu := hcs.trans hc,
            hks := hks.symm, hcs := hcs.symm, ht4 := ?_, htlo := ?_, hthi := ?_ }
   · show (bwv (IB : U64).val).val = _
     rw [bwv_val (by rw [ibv]; norm_num), ibv]
