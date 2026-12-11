@@ -43,6 +43,7 @@ No named premise; new definitions and theorems only (the hypotheses above are ca
 -/
 import Fl4ProofsA64.P1.MdbTreeR
 import Fl4ProofsA64.P1.MdbTreeF
+import Fl4ProofsA64.P1.S1aSlotFp
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -526,23 +527,52 @@ theorem MdbLk.nxG (hO : OSOK T Ω Sg OS) {G : List (List U64)} {s : S} (hM : Mdb
     (hs : src ∈ G.flatten) : src ∈ OS ∧ (NxA st s src ≠ 0#u64 → NxA st s src ∈ OS) :=
   ⟨((hM.members src).1 hs).1, fun h0 => ((hM.members _).1 ((hM.lkF hO.nz).nxm _ hs h0)).1⟩
 
-/-- **`insert_new_cap` writes only cap-slot words** (gen 59's `cdt.insert_new_cap.capw`; cdt.rs:187–196). -/
+/-- **`insert_new_cap` writes only the words of `InsFoot`** (`dest`'s four, `src`'s `NEXT`, the old successor's `PREV`; cdt.rs:187–196): the exact footprint. -/
+theorem cdt.insert_new_cap.fpG {s : S} {src dest : U64} {nc : capability.Cap}
+    (hsrc : Aligned src) (hd : Aligned dest) (hnN : NxA st s src ≠ 0#u64 → Aligned (NxA st s src)) :
+    cdt.insert_new_cap st s src dest nc ⦃ s' => WritesIn st s s' (InsFoot dest src (NxA st s src)) ⦄ := by
+  unfold cdt.insert_new_cap
+  rw [next_eq, bind_ok]
+  refine WP.spec_bind (obj.Slot.set_cap.fp hd) fun s1 w1 => ?_
+  refine WP.spec_bind (obj.Slot.set_prev.fp hd) fun s2 w2 => ?_
+  refine WP.spec_bind (obj.Slot.set_next_flags.fp hd) fun s3 w3 => ?_
+  have base : WritesIn st s s3 (fun b => b = dest ∨ b = wa dest 8#u64 ∨ b = wa dest 16#u64 ∨ b = wa dest 24#u64) :=
+    ((w1.trans w2).trans w3).mono fun b hb => by rcases hb with (((h | h) | h) | h) <;> simp [h]
+  simp only [obj.Slot.is_null, bind_ok]
+  refine WP.spec_bind (Pₘ := fun s4 => WritesIn st s s4 (fun b => (b = dest ∨ b = wa dest 8#u64 ∨ b = wa dest 16#u64 ∨
+    b = wa dest 24#u64) ∨ (NxA st s src ≠ 0#u64 ∧ b = wa (NxA st s src) 16#u64))) ?_ fun s4 w4 => ?_
+  · split
+    · exact (WP.spec_ok _).2 (base.mono fun b hb => Or.inl hb)
+    · rename_i e
+      exact WP.spec_mono (obj.Slot.set_prev.fp (hnN (by simpa using e))) fun s' w' =>
+        (base.trans w').mono fun b hb => hb.elim Or.inl fun h => Or.inr ⟨by simpa using e, h⟩
+  · exact WP.spec_mono (obj.Slot.set_next.fp hsrc) fun s' w' => (w4.trans w').mono fun b hb => by
+      rcases hb with ((h | h | h | h) | h) | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl h))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+
+/-- **`insert_new_cap` writes only cap-slot words** (gen 59's `cdt.insert_new_cap.capw`; cdt.rs:187–196): `fpG`'s `InsFoot` lies in the cap-slot words. -/
 theorem cdt.insert_new_cap.capwG (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capability.Cap}
     (hsrc : src ∈ OS) (hd : dest ∈ OS) (hnN : NxA st s src ≠ 0#u64 → NxA st s src ∈ OS) :
     cdt.insert_new_cap st s src dest nc ⦃ s' => WritesIn st s s' (W7.CapW T Ω Sg) ⦄ := by
-  unfold cdt.insert_new_cap
-  rw [next_eq, bind_ok]
-  refine WP.spec_bind (W7.obj.Slot.set_cap.capw (hO.slot dest hd)) fun s1 w1 => ?_
-  refine WP.spec_bind (W7.obj.Slot.set_prev.capw (hO.slot dest hd)) fun s2 w2 => ?_
-  refine WP.spec_bind (W7.obj.Slot.set_next_flags.capw (hO.slot dest hd)) fun s3 w3 => ?_
-  simp only [obj.Slot.is_null, bind_ok]
-  refine WP.spec_bind (Pₘ := fun s4 => WritesIn st s s4 (W7.CapW T Ω Sg)) ?_ fun s4 w4 => ?_
-  · split
-    · exact (WP.spec_ok _).2 ((w1.trans1 w2).trans1 w3)
-    · rename_i e
-      exact WP.spec_mono (W7.obj.Slot.set_prev.capw (hO.slot _ (hnN (by simpa using e)))) fun s' w' =>
-        ((w1.trans1 w2).trans1 w3).trans1 w'
-  · exact WP.spec_mono (W7.obj.Slot.set_next.capw (hO.slot src hsrc)) fun s' w' => w4.trans1 w'
+  have w0 : ∀ y, y ∈ OS → W7.CapW T Ω Sg y := fun y hy => by
+    have h0 : wa y 0#u64 = y := by
+      apply UScalar.eq_of_val_eq; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
+    exact h0 ▸ (hO.slot y hy).2 0#u64 (by simp) (by simp)
+  refine WP.spec_mono (cdt.insert_new_cap.fpG (hO.slot src hsrc).1 (hO.slot dest hd).1 fun h => (hO.slot _ (hnN h)).1) ?_
+  intro s' w
+  refine w.mono fun b hb => ?_
+  rcases hb with h | h | h | h | h | ⟨h0, h⟩
+  · exact h ▸ w0 dest hd
+  · exact h ▸ (hO.slot dest hd).2 8#u64 (by simp) (by simp)
+  · exact h ▸ (hO.slot dest hd).2 16#u64 (by simp) (by simp)
+  · exact h ▸ (hO.slot dest hd).2 24#u64 (by simp) (by simp)
+  · exact h ▸ (hO.slot src hsrc).2 24#u64 (by simp) (by simp)
+  · exact h ▸ (hO.slot _ (hnN h0)).2 16#u64 (by simp) (by simp)
 
 /-- **An extra invariant kept by cap-slot writes survives `insert_new_cap`** (the `Zq` half of every
 bundle-form loop step). -/
