@@ -52,6 +52,19 @@ theorem main_run_3 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     E2 R rfl hcn M G clk hhd ha hbud
   exact ⟨g', y, a', S1aRunG.next prev ni hW w hP u uv k, S1aStepG.exit Wit2.ar1_total E2 k, hsys, hwr, hR, hpost⟩
 
+/-- **The obligation: `MainInv` at the exit of step 3** (the statement of `main_inv_3`, left as a `Prop` as `Step3Stmt` is; the proof is S4's next piece).
+From the old part before the step (`MainOld` at the state after the prefix, `rcPre s4 c`), the write set `W3` and `Post3`, and the layout facts that hold for the new TCB `t` (`MainDisj`, `IdlDisj`, `KsDisj`: from `Post3.addr` and the boot layout),
+`MainInv g'.H p y` holds with the step-3 values `MainP.AtExit3 p` of the changing words. `H.tcbs` of `MainInv.tcbs` is the exit side `g'.H.tcbs` (the entry set `{idl, r}` plus `t`), the same set `Post3.heap` gives. -/
+def MainInv3Stmt : Prop :=
+  ∀ {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64},
+    p.AtExit3 → MainOld g1.H p (rcPre s4 p.r) →
+    WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t g1.H) → Post3 g1 g' s4 y extra p.cn UT nfi p.t →
+    (∀ x ∈ g1.H.tcbs, x = p.idl ∨ x = p.r) →
+    MainDisj bst y p.r p.t p.rsc p.cn → MainDisj bst y p.r p.t p.sc p.cn →
+    IdlDisj bst y p.idl p.r p.t p.rsc p.cn → IdlDisj bst y p.idl p.r p.t p.sc p.cn →
+    KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn → KsDisj (wa (bL.ksb y) layout.ks.CUR_DOMAIN) p.idl p.r p.t p.cn →
+    MainInv g'.H p y
+
 end
 
 end Fl4ProofsA64.P3
